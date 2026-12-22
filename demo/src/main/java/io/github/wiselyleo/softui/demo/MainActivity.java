@@ -19,10 +19,13 @@ public class MainActivity extends BackActivity {
     private static final int REQ_PICK_WALLPAPER = 42;
     private View page;
     private Bitmap wall;
+    /** 当前页面构建时的主题明暗（用于主题变化后判断是否重建）。 */
+    private boolean builtDark;
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        SoftUi.initTheme(this);
+        SoftUi.initTheme(this, DemoPrefs.themeMode(this));
+        builtDark = SoftUi.DARK;
         SoftUi.edgeToEdge(this);
         wall = Wallpapers.current(this);
         page = (wall != null)
@@ -51,7 +54,7 @@ public class MainActivity extends BackActivity {
         root.addView(SoftUi.card(this,
                 SoftUi.infoBlock(this, "SoftUi",
                         "零依赖 Android UI 组件库；本 Demo 演示全部公开组件"),
-                SoftUi.info(this, "版本", "v1.3.14")));
+                SoftUi.info(this, "版本", "v1.3.15")));
         // 全部控件毛玻璃：复用既有 StaticGlass / Card.enableGlass 给所有控件套高斯模糊背景
         DemoPrefs.applyGlass(this, root);
         setContentView(page);
@@ -59,9 +62,27 @@ public class MainActivity extends BackActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        // 设置页里改过「主题模式」/ 系统深色模式切换后回到首页：主题不一致就重建页面
+        if (SoftUi.resolveDark(this, DemoPrefs.themeMode(this)) != builtDark) {
+            recreate();
+            return;
+        }
         // 登记首页为底层页面：二级页面滑入/滑出/预测返回时作为毛玻璃采样源并压暗（同时复位）
         SoftUi.setUnderlay(page);
         anchorBackdrop();
+    }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // 清单声明 configChanges="uiMode"：系统深色模式切换不重建 Activity，在这里重新应用主题
+        int mode = DemoPrefs.themeMode(this);
+        boolean targetDark = SoftUi.resolveDark(this, mode);
+        SoftUi.initTheme(this, mode);
+        if (targetDark != builtDark) {
+            recreate();
+        } else {
+            SoftUi.edgeToEdge(this);
+        }
     }
     /** 二级页面退出后把壁纸重新锚定到首页的 BackdropView（避免 anchor 指向已销毁页面）。 */
     private void anchorBackdrop() {

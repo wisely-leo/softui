@@ -259,15 +259,34 @@ public final class SoftUi {
                 win.getDecorView().setSystemUiVisibility(flags);
             }
         } catch (Throwable ignored) {}
-        if (android.os.Build.VERSION.SDK_INT >= 30) {
-            try {
-                android.view.WindowInsetsController ic = a.getWindow().getInsetsController();
+        applyStatusBarAppearance(a);
+        // onCreate 时 decor 可能还没 attach，getInsetsController() 会返回 null；
+        // 等 decor 挂上窗口后再补设一次，保证状态栏图标深浅确实跟随主题。
+        try {
+            a.getWindow().getDecorView().post(() -> applyStatusBarAppearance(a));
+        } catch (Throwable ignored) {}
+    }
+    /** 按当前主题设置状态栏图标深浅（API 30+ 用 WindowInsetsController，低版本用 SYSTEM_UI_FLAG_LIGHT_STATUS_BAR）。 */
+    @SuppressWarnings("deprecation")
+    static void applyStatusBarAppearance(android.app.Activity a) {
+        if (a == null) return;
+        try {
+            android.view.Window win = a.getWindow();
+            if (win == null) return;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsetsController ic = win.getInsetsController();
                 if (ic != null) {
                     int light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
                     ic.setSystemBarsAppearance(DARK ? 0 : light, light);
                 }
-            } catch (Throwable ignored) {}
-        }
+            } else {
+                android.view.View decor = win.getDecorView();
+                int flags = decor.getSystemUiVisibility();
+                if (DARK) flags &= ~android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                else flags |= android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                decor.setSystemUiVisibility(flags);
+            }
+        } catch (Throwable ignored) {}
     }
     public static int dp(Context c, float v) {
         return Math.round(TypedValue.applyDimension(

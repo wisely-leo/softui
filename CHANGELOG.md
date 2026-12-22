@@ -1,4 +1,17 @@
 # Changelog
+## v1.3.15
+预测返回动画 + 系统深色模式切换修复：
+### 预测返回
+- 修复「示例设置」页预测返回 / 滑入滑出时露出的下层不是首页，而是一整块纯色空白：`SettingsDemoActivity` 给窗口设置了不透明的 `ColorDrawable(CANVAS)` 背景，把 `SecondaryTheme` 的透明窗口盖住了（滑动时看不到上一页，也没有下层压暗景深）；现删除该窗口背景覆盖，页面底色由 `scrollingScreen` 的 shell 自己画，预测返回时与「组件示例」一样露出（被压暗的）上一页
+### 深色模式
+- 修复系统深浅色切换：demo 三个 Activity 在 Manifest 声明 `android:configChanges="uiMode"` 并新增 `onConfigurationChanged` —— 系统切换深色模式时不重建 Activity，按当前「主题模式」重新 `initTheme`：设置页就地重建（保留滚动位置 + 交叉淡入），首页 / 组件示例在明暗有变化时 `recreate()`（不再重放滑入动画）；明暗没变则只重刷状态栏图标
+- 首页 / 组件示例现在也读取设置页保存的「主题模式」（之前只 `initTheme(this)` 跟随系统，在设置页改成深色返回后首页仍是浅色）；`onResume` 发现主题与上次构建时不一致会重建
+- 修复 `SoftUi.edgeToEdge` 在 `onCreate` 时 `WindowInsetsController` 为 null 导致状态栏图标深浅没设置的问题：抽出 `applyStatusBarAppearance` 并在 decor post 后补设一次（低版本同步改写 `SYSTEM_UI_FLAG_LIGHT_STATUS_BAR`）
+- 组件示例的滑入动画只在首次创建时播放（重建不重放）
+### 演示 App
+- 版本号更新为 1.3.15（versionCode 16），首页版本显示与设置页「更新日志」同步
+### 构建 / 验证
+- 库与 demo 的 Android Lint 均 0 项；单元测试 47 项全过
 ## v1.3.14
 信息对话框滚动内容裁切修复：
 ### 对话框

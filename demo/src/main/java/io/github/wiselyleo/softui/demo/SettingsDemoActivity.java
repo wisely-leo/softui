@@ -7,7 +7,6 @@ package io.github.wiselyleo.softui.demo;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
@@ -49,13 +48,29 @@ public class SettingsDemoActivity extends BackActivity {
     private Bitmap fadeSnapshot;
     /** 重建页面后要恢复的滚动位置。 */
     private int restoreScrollY = -1;
+    /** 当前页面构建时的主题明暗（用于系统深浅色切换 / 主题模式变化时判断是否重建）。 */
+    private boolean builtDark;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         // 1) 持久化：使用应用私有 SharedPreferences（同名 key 自动记忆；无参构造为内存实现）
-        store = new SettingsStore(this, "softui_demo_settings");
+        store = new SettingsStore(this, DemoPrefs.SETTINGS_FILE);
         buildUi();
+    }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // 系统深色模式切换：清单声明 configChanges="uiMode"，不重建 Activity，
+        // 就地按 store 的主题模式重新应用主题；明暗真的变了才重建页面（保留滚动 + 交叉淡入）
+        int mode = store == null ? SettingsStore.THEME_SYSTEM : store.getThemeMode();
+        boolean targetDark = SoftUi.resolveDark(this, mode);
+        SoftUi.initTheme(this, mode);
+        if (targetDark != builtDark) {
+            rebuild();
+        } else {
+            SoftUi.edgeToEdge(this);
+        }
     }
 
     /** 构建（或重建）页面：主题、背景图、卡片毛玻璃都按当前 store / 壁纸重新应用。 */
@@ -63,8 +78,10 @@ public class SettingsDemoActivity extends BackActivity {
         // 2) 主题：读取上次选择（跟随系统 / 浅色 / 深色）——原仓库 onCreate 第一步同样是
         //    SoftUi.initTheme(this, store.getThemeMode())
         SoftUi.initTheme(this, store.getThemeMode());
+        builtDark = SoftUi.DARK;
         SoftUi.edgeToEdge(this);
-        getWindow().setBackgroundDrawable(new ColorDrawable(SoftUi.CANVAS));
+        // 不覆盖窗口背景：SecondaryTheme 的窗口是透明的，预测返回滑动时才能露出（被压暗的）上一页；
+        // 页面底色由 scrollingScreen 的 shell 自己画当前主题的 CANVAS。
 
         // 3) 声明设置项并构建页面
         SettingsPage.Builder b = SettingsPage.builder(this, "示例设置", store)
@@ -154,7 +171,7 @@ public class SettingsDemoActivity extends BackActivity {
     private void applyThemeMode() {
         int mode = store.getThemeMode();
         boolean targetDark = SoftUi.resolveDark(this, mode);
-        if (targetDark == SoftUi.DARK) return;
+        if (targetDark == builtDark) return;
         rebuild();
     }
 
@@ -241,7 +258,10 @@ public class SettingsDemoActivity extends BackActivity {
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "v1.3.14\n"
+    private static final String CHANGELOG = "v1.3.15\n"
+            + "· 修复预测返回时露出的是纯色窗口背景而非被压暗的上一页\n"
+            + "· 修复系统深色模式切换：不再重建页面重放滑入，首页也跟随主题模式\n"
+            + "v1.3.14\n"
             + "· 修复信息对话框滚动内容未被裁切（溢出到标题 / 按钮上）\n"
             + "v1.3.13\n"
             + "· 对话框列表行按压反馈贴合行高（不再悬空圆角条）\n"
@@ -274,7 +294,7 @@ public class SettingsDemoActivity extends BackActivity {
     private void resetAll() {
         store.resetAll();
         boolean targetDark = SoftUi.resolveDark(this, store.getThemeMode());
-        if (targetDark != SoftUi.DARK) {
+        if (targetDark != builtDark) {
             rebuild();
         } else if (page != null) {
             page.refresh();

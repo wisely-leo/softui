@@ -14,6 +14,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:configChanges="uiMode"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -22,10 +23,12 @@
         </activity>
         <activity
             android:name=".SoftUiDemoActivity"
+            android:configChanges="uiMode"
             android:exported="false"
             android:theme="@style/SecondaryTheme" />
         <activity
             android:name=".SettingsDemoActivity"
+            android:configChanges="uiMode"
             android:exported="false"
             android:theme="@style/SecondaryTheme" />
     </application>

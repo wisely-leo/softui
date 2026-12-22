@@ -26,11 +26,14 @@ import io.github.wiselyleo.softui.TabBar;
  */
 public class SoftUiDemoActivity extends BackActivity {
     private View page;
+    /** 当前页面构建时的主题明暗（用于主题变化后判断是否重建）。 */
+    private boolean builtDark;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        SoftUi.initTheme(this);
+        SoftUi.initTheme(this, DemoPrefs.themeMode(this));
+        builtDark = SoftUi.DARK;
         SoftUi.edgeToEdge(this);
 
         // 页面壳：毛玻璃顶栏 + 返回按钮（壁纸作为毛玻璃背景底图）
@@ -93,7 +96,7 @@ public class SoftUiDemoActivity extends BackActivity {
         // 3.1) 信息展示
         root.addView(SoftUi.group(this, "信息展示"));
         root.addView(SoftUi.card(this,
-                SoftUi.info(this, "版本", "v1.3.14"),
+                SoftUi.info(this, "版本", "v1.3.15"),
                 SoftUi.infoSub(this, "带副标题的行", "标题 + 副标题 + 右侧内容",
                         SoftUi.badge(this, "新", 0xFF34C759)),
                 SoftUi.infoBlock(this, "信息块", "标题 + 说明文字"),
@@ -214,7 +217,26 @@ public class SoftUiDemoActivity extends BackActivity {
         // 全部控件毛玻璃（来自首页开关）：复用既有 StaticGlass / Card.enableGlass
         DemoPrefs.applyGlass(this, root);
         setContentView(page);
-        SoftUi.slideIn(page);   // 从右侧平滑滑入
+        if (savedInstanceState == null) SoftUi.slideIn(page);   // 从右侧平滑滑入（重建时不重放）
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (SoftUi.resolveDark(this, DemoPrefs.themeMode(this)) != builtDark) {
+            recreate();
+        }
+    }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        int mode = DemoPrefs.themeMode(this);
+        boolean targetDark = SoftUi.resolveDark(this, mode);
+        SoftUi.initTheme(this, mode);
+        if (targetDark != builtDark) {
+            recreate();
+        } else {
+            SoftUi.edgeToEdge(this);
+        }
     }
     /** 顶栏返回按钮：向右滑出（与预测返回方向一致）后关闭页面。 */
     private void close() {
