@@ -1,4 +1,31 @@
 # Changelog
+## v1.2.0
+
+通用组件补齐（向后兼容，仅新增 API）：
+
+### 顶栏与页面壳
+
+- 新增 `SoftUi.BackButton`（自绘「‹」，44dp 触控区、按压态、无障碍文案可配）与工厂 `backButton(c, cb)` / `backButton(c, desc, cb)`
+- `headerF` 新增 `(c, title, sample, padTop, left)` 重载：`left` 可放返回按钮等左侧控件，标题自动右移避让；旧重载行为不变
+- `scrollingScreen` 新增 `(c, title, onBack)` 与 `(c, title, bg, onBack)` 重载：自动装配顶栏返回按钮
+- `SettingsPage.Builder.back(OnClick)`：设置页顶栏显示返回按钮
+
+### 通用控件
+
+- `button(c, label, cb)` / `button(c, label, style, cb)`：`BUTTON_PRIMARY` / `BUTTON_SECONDARY` / `BUTTON_PLAIN` 三种样式，含按压 / 聚焦 / 禁用态与 44dp 最小触控高度
+- `ProgressView` / `progress(c, value)`：横向确定进度条（0..1，`setProgress`）
+- `divider(c)`：分割线；`emptyState(c, title, subtitle)`：空状态占位
+
+### 对话框
+
+- `singleChoiceDialog(anchor, title, items, checked, IntCb)`：单选列表对话框
+- `multiChoiceDialog(anchor, title, items, checked, MultiCb)`：多选列表对话框（新增 `MultiCb` 接口）
+
+### 示例
+
+- `SoftUiDemoActivity` 改用 `scrollingScreen` 页面壳（带顶栏返回按钮），并演示新增组件
+- `SettingsDemoActivity` 接入顶栏返回按钮
+
 ## v1.1.0
 设置页业务层与可维护性改进（不改变既有组件行为）：
 ### 新增：设置页业务层（`io.github.wiselyleo.softui.settings`）

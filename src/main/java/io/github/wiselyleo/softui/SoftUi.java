@@ -931,7 +931,46 @@ public final class SoftUi {
     public static void setToggleChecked(View row, boolean checked) {
         setToggleChecked(row, checked, false);
     }
-
+    /** 横向进度条（自绘、确定进度 0..1）。 */
+    @SuppressLint("ViewConstructor")
+    public static class ProgressView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private float progress = 0f;
+        public ProgressView(Context c) {
+            super(c);
+        }
+        public ProgressView setProgress(float v) {
+            progress = Math.max(0f, Math.min(1f, v));
+            invalidate();
+            return this;
+        }
+        public float getProgress() { return progress; }
+        @Override protected void onMeasure(int w, int h) {
+            setMeasuredDimension(resolveSize(dp(getContext(), 200f), w),
+                    resolveSize(dp(getContext(), 4f), h));
+        }
+        @Override protected void onDraw(Canvas cv) {
+            float w = getWidth(), h = getHeight();
+            if (w <= 0f || h <= 0f) return;
+            float r = h / 2f;
+            paint.setColor(isEnabled() ? TRACK : DISABLED_TRACK);
+            rect.set(0, 0, w, h);
+            cv.drawRoundRect(rect, r, r, paint);
+            float fw = w * progress;
+            if (fw > 0f) {
+                paint.setColor(isEnabled() ? ACCENT : DISABLED_ACCENT);
+                rect.set(0, 0, fw, h);
+                cv.drawRoundRect(rect, r, r, paint);
+            }
+        }
+    }
+    /** 创建横向进度条（0..1）。 */
+    public static ProgressView progress(Context c, float value) {
+        ProgressView p = new ProgressView(c);
+        p.setProgress(value);
+        return p;
+    }
     public interface ColorInputCb { void onColor(int rgb, boolean valid); }
 
     public interface OnInput { void onInput(String text); }
@@ -1967,6 +2006,79 @@ public final class SoftUi {
             }
         });
     }
+    /** 多选对话框结果回调。 */
+    public interface MultiCb {
+        void onResult(boolean[] checked);
+    }
+    private static void setCheckMark(TextView mark, boolean on) {
+        final String s = on ? "✓" : "";
+        mark.setText(s);
+    }
+    /** 单选列表对话框：点击一项即回传下标并关闭。 */
+    public static void singleChoiceDialog(final View anchor, String title,
+                                          final String[] items, final int checked,
+                                          final IntCb onPick) {
+        if (items == null || items.length == 0) return;
+        showPanel(anchor, title, 10f, new PanelBuilder() {
+            @Override public void build(ViewGroup host, final Context ctx,
+                                        final LinearLayout inner, android.widget.FrameLayout panel,
+                                        final Runnable dismiss) {
+                for (int i = 0; i < items.length; i++) {
+                    final int idx = i;
+                    final TextView mark = text(ctx, "", BODY_SIZE + 2f, ACCENT);
+                    setCheckMark(mark, idx == checked);
+                    Row row = new Row(ctx, items[i] == null ? "" : items[i], mark, false);
+                    markPressable(row);
+                    row.setOnClickListener(v -> {
+                        dismiss.run();
+                        if (onPick != null) {
+                            try { onPick.run(idx); } catch (Throwable ignored) {}
+                        }
+                    });
+                    inner.addView(row, new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
+                }
+            }
+        });
+    }
+    /** 多选列表对话框：点“确定”后回传选中状态数组。 */
+    public static void multiChoiceDialog(final View anchor, String title,
+                                         final String[] items, final boolean[] checked,
+                                         final MultiCb onResult) {
+        if (items == null || items.length == 0) return;
+        final boolean[] sel = new boolean[items.length];
+        if (checked != null) {
+            System.arraycopy(checked, 0, sel, 0, Math.min(checked.length, items.length));
+        }
+        showPanel(anchor, title, 10f, new PanelBuilder() {
+            @Override public void build(ViewGroup host, final Context ctx,
+                                        final LinearLayout inner, android.widget.FrameLayout panel,
+                                        final Runnable dismiss) {
+                for (int i = 0; i < items.length; i++) {
+                    final int idx = i;
+                    final TextView mark = text(ctx, "", BODY_SIZE + 2f, ACCENT);
+                    setCheckMark(mark, sel[idx]);
+                    Row row = new Row(ctx, items[i] == null ? "" : items[i], mark, false);
+                    markPressable(row);
+                    row.setOnClickListener(v -> {
+                        sel[idx] = !sel[idx];
+                        setCheckMark(mark, sel[idx]);
+                    });
+                    inner.addView(row, new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
+                }
+                addDialogButtons(ctx, inner, sDialogCancelLabel, sDialogOkLabel, dismiss,
+                        null,
+                        () -> {
+                            if (onResult != null) {
+                                try { onResult.onResult(sel); } catch (Throwable ignored) {}
+                            }
+                        });
+            }
+        });
+    }
     public interface PanelBuilder {
         void build(ViewGroup host, Context ctx, LinearLayout inner, android.widget.FrameLayout panel, Runnable dismiss);
     }
@@ -2589,6 +2701,83 @@ public final class SoftUi {
                                  : android.widget.Toast.LENGTH_SHORT).show();
         } catch (Throwable ignored) {}
     }
+    /** 按钮样式：主按钮（强调色填充、白字）。 */
+    public static final int BUTTON_PRIMARY = 0;
+    /** 按钮样式：次按钮（浅色填充、强调色文字）。 */
+    public static final int BUTTON_SECONDARY = 1;
+    /** 按钮样式：文字按钮（无填充、强调色文字）。 */
+    public static final int BUTTON_PLAIN = 2;
+    /** 通用按钮（默认主按钮样式）。返回 TextView，可继续 setEnabled() / setText()。 */
+    public static TextView button(Context c, String label, final OnClick cb) {
+        return button(c, label, BUTTON_PRIMARY, cb);
+    }
+    /** 通用按钮：style 取 {@link #BUTTON_PRIMARY} / {@link #BUTTON_SECONDARY} / {@link #BUTTON_PLAIN}。 */
+    public static TextView button(Context c, String label, int style, final OnClick cb) {
+        final boolean primary = style == BUTTON_PRIMARY;
+        final boolean plain = style == BUTTON_PLAIN;
+        final int normalFill = primary ? ACCENT : (plain ? 0x00000000 : BTN_SUBTLE);
+        final int pressedFill = primary ? darken(ACCENT, 0.85f) : BTN_SUBTLE_PRESS;
+        final int disabledFill = primary ? DISABLED_ACCENT : (plain ? 0x00000000 : 0x0A000000);
+        final float radiusDp = 14f;
+        android.graphics.drawable.StateListDrawable sl =
+                new android.graphics.drawable.StateListDrawable();
+        sl.addState(new int[]{-android.R.attr.state_enabled},
+                roundRect(disabledFill, radiusDp, c));
+        sl.addState(new int[]{android.R.attr.state_pressed},
+                roundRect(pressedFill, radiusDp, c));
+        sl.addState(new int[]{android.R.attr.state_focused},
+                roundRect(pressedFill, radiusDp, c));
+        sl.addState(new int[]{}, roundRect(normalFill, radiusDp, c));
+        TextView b = text(c, label == null ? "" : label, BODY_SIZE,
+                primary ? 0xFFFFFFFF : ACCENT);
+        b.setGravity(Gravity.CENTER);
+        b.setTypeface(b.getTypeface(), android.graphics.Typeface.BOLD);
+        b.setTextColor(new android.content.res.ColorStateList(
+                new int[][]{{-android.R.attr.state_enabled}, {}},
+                new int[]{primary ? 0x99FFFFFF : DISABLED_ACCENT,
+                        primary ? 0xFFFFFFFF : ACCENT}));
+        b.setBackground(sl);
+        int ph = dp(c, 20f), pv = dp(c, 11f);
+        b.setPadding(ph, pv, ph, pv);
+        b.setMinHeight(dp(c, 44f));
+        b.setMinWidth(dp(c, 72f));
+        b.setClickable(true);
+        b.setFocusable(true);
+        b.setOnClickListener(v -> { if (cb != null) cb.onClick(); });
+        return b;
+    }
+    /** 水平分割线（左右留边距，0.5dp）。 */
+    public static View divider(Context c) {
+        View d = new View(c);
+        d.setBackgroundColor(DIVIDER);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(c, 0.5f)));
+        lp.leftMargin = dp(c, SIDE);
+        lp.rightMargin = dp(c, SIDE);
+        d.setLayoutParams(lp);
+        return d;
+    }
+    /** 空状态占位视图：居中标题 + 可选说明。 */
+    public static View emptyState(Context c, String title, String subtitle) {
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setMinimumHeight(dp(c, 180f));
+        box.setPadding(dp(c, SIDE), dp(c, PAD), dp(c, SIDE), dp(c, PAD));
+        TextView t1 = text(c, title == null ? "" : title, BODY_SIZE, TEXT_SECONDARY);
+        t1.setGravity(Gravity.CENTER);
+        box.addView(t1, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (subtitle != null && subtitle.length() > 0) {
+            TextView t2 = text(c, subtitle, SUB_SIZE, TEXT_SECONDARY);
+            t2.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp2.topMargin = dp(c, 6f);
+            box.addView(t2, lp2);
+        }
+        return box;
+    }
     public static Row action(Context c, String title, View right, final OnClick cb) {
         Row r = new Row(c, title, right, false);
         markPressable(r);
@@ -2760,11 +2949,103 @@ public final class SoftUi {
         if (v == (long) v) return String.valueOf((long) v);
         return String.valueOf(Math.round(v));
     }
+    /** 顶栏返回按钮（自绘「‹」、带按压态与无障碍文案）。 */
+    @SuppressLint("ViewConstructor")
+    public static class BackButton extends View {
+        private final Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path path = new android.graphics.Path();
+        private final OnClick cb;
+        private boolean pressed = false;
+        public BackButton(Context c, String desc, OnClick cb) {
+            super(c);
+            this.cb = cb;
+            setClickable(true);
+            setFocusable(true);
+            setContentDescription(desc == null || desc.length() == 0 ? "返回" : desc);
+        }
+        @Override protected void onMeasure(int w, int h) {
+            setMeasuredDimension(resolveSize(dp(getContext(), 44f), w),
+                    resolveSize(dp(getContext(), 44f), h));
+        }
+        @Override protected void onDraw(Canvas cv) {
+            final float w = getWidth(), h = getHeight();
+            final float cx = w / 2f, cy = h / 2f;
+            if (pressed) {
+                bp.setStyle(Paint.Style.FILL);
+                bp.setColor(PRESS_FILL);
+                cv.drawCircle(cx, cy, dp(getContext(), 18f), bp);
+            }
+            final float arm = dp(getContext(), 8.5f);
+            final float dx = dp(getContext(), 5.5f);
+            bp.setStyle(Paint.Style.STROKE);
+            bp.setStrokeWidth(dp(getContext(), 2.4f));
+            bp.setStrokeCap(Paint.Cap.ROUND);
+            bp.setStrokeJoin(Paint.Join.ROUND);
+            bp.setColor(isEnabled() ? TEXT_PRIMARY : TEXT_SECONDARY);
+            path.reset();
+            path.moveTo(cx + dx / 2f, cy - arm);
+            path.lineTo(cx - dx / 2f, cy);
+            path.lineTo(cx + dx / 2f, cy + arm);
+            cv.drawPath(path, bp);
+        }
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            if (!isEnabled()) return false;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    pressed = true;
+                    invalidate();
+                    return true;
+                case MotionEvent.ACTION_MOVE: {
+                    boolean in = e.getX() >= 0 && e.getX() <= getWidth()
+                            && e.getY() >= 0 && e.getY() <= getHeight();
+                    if (in != pressed) {
+                        pressed = in;
+                        invalidate();
+                    }
+                    return true;
+                }
+                case MotionEvent.ACTION_UP: {
+                    boolean in = e.getX() >= 0 && e.getX() <= getWidth()
+                            && e.getY() >= 0 && e.getY() <= getHeight();
+                    pressed = false;
+                    invalidate();
+                    if (in) performClick();
+                    return true;
+                }
+                case MotionEvent.ACTION_CANCEL:
+                    pressed = false;
+                    invalidate();
+                    return true;
+            }
+            return true;
+        }
+        @Override public boolean performClick() {
+            super.performClick();
+            if (cb != null) cb.onClick();
+            return true;
+        }
+    }
+    /** 顶栏返回按钮（默认无障碍文案「返回」）。 */
+    public static BackButton backButton(Context c, OnClick cb) {
+        return new BackButton(c, "返回", cb);
+    }
+    /** 顶栏返回按钮（自定义无障碍文案）。 */
+    public static BackButton backButton(Context c, String contentDescription, OnClick cb) {
+        return new BackButton(c, contentDescription, cb);
+    }
     public static android.widget.FrameLayout headerF(Context c, String title, final View sample) {
-        return headerF(c, title, sample, statusBarH(c));
+        return headerF(c, title, sample, statusBarH(c), null);
     }
     public static android.widget.FrameLayout headerF(Context c, String title, final View sample,
                                                      int padTop) {
+        return headerF(c, title, sample, padTop, null);
+    }
+    /**
+     * 顶栏（毛玻璃标题栏）。{@code left} 可传 {@link #backButton(Context, OnClick)} 等左侧控件
+     * （按 44x44dp 放置在左下角，标题自动右移避让）；传 null 与旧行为一致。
+     */
+    public static android.widget.FrameLayout headerF(Context c, String title, final View sample,
+                                                     int padTop, final View left) {
         final android.widget.FrameLayout bar = new android.widget.FrameLayout(c);
         bar.setClickable(false);
         bar.setFocusable(false);
@@ -2775,13 +3056,21 @@ public final class SoftUi {
         bar.addView(inner, new android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
+        if (left != null) {
+            android.widget.FrameLayout.LayoutParams blp =
+                    new android.widget.FrameLayout.LayoutParams(dp(c, 44f), dp(c, 44f));
+            blp.gravity = Gravity.BOTTOM | Gravity.START;
+            blp.leftMargin = dp(c, SIDE - 12f);
+            blp.bottomMargin = dp(c, 4f);
+            inner.addView(left, blp);
+        }
         TextView t = text(c, title, TITLE_SIZE, TEXT_PRIMARY);
         android.widget.FrameLayout.LayoutParams tlp =
                 new android.widget.FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT);
         tlp.gravity = Gravity.BOTTOM | Gravity.START;
-        tlp.leftMargin = dp(c, SIDE);
+        tlp.leftMargin = dp(c, left != null ? SIDE + 24f : SIDE);
         tlp.bottomMargin = dp(c, 10);
         inner.addView(t, tlp);
         t.setTag("softui:title");
@@ -2808,10 +3097,23 @@ public final class SoftUi {
         return bar;
     }
     public static View scrollingScreen(Context c, String title) {
-        return scrollingScreen(c, title, null);
+        return scrollingScreen(c, title, (android.graphics.Bitmap) null, (View) null);
     }
     public static View scrollingScreen(Context c, String title,
                                        android.graphics.Bitmap bg) {
+        return scrollingScreen(c, title, bg, (View) null);
+    }
+    /** 带顶栏返回按钮的页面壳（无壁纸背景）。 */
+    public static View scrollingScreen(Context c, String title, OnClick onBack) {
+        return scrollingScreen(c, title, null, backButton(c, onBack));
+    }
+    /** 带顶栏返回按钮的页面壳（可选壁纸背景）。 */
+    public static View scrollingScreen(Context c, String title,
+                                       android.graphics.Bitmap bg, OnClick onBack) {
+        return scrollingScreen(c, title, bg, backButton(c, onBack));
+    }
+    private static View scrollingScreen(Context c, String title,
+                                        final android.graphics.Bitmap bg, final View left) {
         final android.widget.FrameLayout shell = new android.widget.FrameLayout(c);
         shell.setBackgroundColor(CANVAS);
         if (bg != null && !bg.isRecycled()) {
@@ -2856,8 +3158,7 @@ public final class SoftUi {
             return insets;
         });
         sc.post(() -> { try { sc.requestApplyInsets(); } catch (Throwable ignored) {} });
-
-        final android.widget.FrameLayout bar = headerF(c, title, sc, sbh);
+        final android.widget.FrameLayout bar = headerF(c, title, sc, sbh, left);
         android.widget.FrameLayout.LayoutParams blp =
                 new android.widget.FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,

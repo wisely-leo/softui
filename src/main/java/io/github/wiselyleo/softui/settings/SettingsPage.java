@@ -67,6 +67,8 @@ public final class SettingsPage {
     private final Map<String, View> itemViews = new LinkedHashMap<>();
     private final Map<String, List<Dependency>> dependencies = new LinkedHashMap<>();
     private View root;
+    /** 可选：顶栏返回按钮回调。 */
+    private SoftUi.OnClick backCallback;
     /** refresh() 期间置 true：忽略控件回调写回与监听通知。 */
     private boolean refreshing = false;
 
@@ -129,6 +131,12 @@ public final class SettingsPage {
             return this;
         }
 
+        /** 可选：在顶栏左侧显示返回按钮，点击时回调（例如 finish()）。 */
+        public Builder back(SoftUi.OnClick onBack) {
+            page.backCallback = onBack;
+            return this;
+        }
+
         /** 构建并返回页面根视图。 */
         public View build() {
             return page.build();
@@ -150,7 +158,9 @@ public final class SettingsPage {
         dependencies.clear();
         refreshing = false;
 
-        final View shell = SoftUi.scrollingScreen(context, title);
+        final View shell = backCallback != null
+                ? SoftUi.scrollingScreen(context, title, backCallback)
+                : SoftUi.scrollingScreen(context, title);
         final LinearLayout content = SoftUi.contentOf(shell);
         root = shell;
         if (content == null) return shell;

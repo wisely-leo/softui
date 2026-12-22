@@ -30,6 +30,7 @@ public class SettingsDemoActivity extends Activity {
 
         // 2) 声明设置项并构建页面
         page = SettingsPage.builder(this, "示例设置", store)
+                .back(this::finish)   // 顶栏左侧显示返回按钮
                 .add(SettingItem.toggle("enable", "启用功能", true).group("通用"))
                 .add(SettingItem.slider("level", "强度", 50f, 0f, 100f, 5f, "%").group("通用"))
                 .add(SettingItem.toggle("wifi_only", "仅 Wi-Fi 下生效", false).group("通用"))
