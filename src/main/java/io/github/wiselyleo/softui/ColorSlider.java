@@ -90,14 +90,14 @@ public class ColorSlider extends View {
             rainbowRight = right;
         }
         paint.setShader(enabledColor ? rainbow : null);
-        if (!enabledColor) paint.setColor(0xFFD0D0D0);
+        if (!enabledColor) paint.setColor(DISABLED_TRACK);
         float r = trackH / 2f;
         cv.drawRoundRect(track, r, r, paint);
         paint.setShader(null);
 
         border.setStyle(Paint.Style.STROKE);
         border.setStrokeWidth(dp(getContext(), 0.7f));
-        border.setColor(0x22000000);
+        border.setColor(DARK ? 0x33FFFFFF : 0x22000000);
         cv.drawRoundRect(track, r, r, border);
 
         float cx = left + (right - left) * frac;
@@ -105,7 +105,7 @@ public class ColorSlider extends View {
             hsv[0] = frac * 360f; hsv[1] = 0.72f; hsv[2] = 0.88f;
             paint.setColor(android.graphics.Color.HSVToColor(hsv));
         } else {
-            paint.setColor(0xFFBDBDBD);
+            paint.setColor(DISABLED_KNOB);
         }
         cv.drawCircle(cx, cy, th, paint);
         border.setStrokeWidth(dp(getContext(), 1.5f));

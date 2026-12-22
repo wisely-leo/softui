@@ -115,7 +115,7 @@ public class Slider extends View {
         cv.drawCircle(cx, cy, th, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(dp(getContext(), 0.5f));
-        paint.setColor(0x1F000000);
+        paint.setColor(DARK ? 0x33000000 : 0x1F000000);
         cv.drawCircle(cx, cy, th, paint);
         paint.setStyle(Paint.Style.FILL);
     }

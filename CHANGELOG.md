@@ -1,4 +1,19 @@
 # Changelog
+## v1.3.19
+Snackbar 尺寸修复 + 控件深色模式补齐 + 预测返回一级页面渐进模糊：
+### Snackbar
+- 修复 Snackbar 尺寸异常（近乎撑满整屏）：外层容器原为 `FrameLayout`（`WRAP_CONTENT` 高度），而 `LiveGlass` 是 `GlassView`（FrameLayout 子类），在 AT_MOST 约束下默认 `onMeasure` 会取满可用高度，把提示条撑成满屏；现外层改用 `GlassBox`（同 `glass()`），先按非玻璃内容（内层 `bar`）算出自身高度，再让 `LiveGlass` 以最终尺寸 EXACTLY 重测
+### 深色模式补齐
+- `SoftUi.numberPicker`（系统 NumberPicker）：文字 / 分隔线取自 Context 主题，而 demo 的 Activity 主题恒为浅色 → 深色下滚轮文字看不清；现深色时用 `ContextThemeWrapper(android.R.style.Theme_Material)` 创建，并在 API 29+ 调 `setTextColor(TEXT_PRIMARY)`
+- `ColorSlider`：轨道描边 `0x22000000` → 深色改 `0x33FFFFFF`；禁用态轨道 / 圆点改用 `DISABLED_TRACK` / `DISABLED_KNOB` 主题 token
+- `Slider`：旋钮描边随深色模式（浅 `0x1F000000` / 深 `0x33000000`）
+- `SoftUi.button` 次按钮 / 文字按钮禁用态底色：深色用 `0x0DFFFFFF`（浅色仍 `0x0A000000`）
+### 预测返回
+- 一级（下层）页面随返回手势进度逐渐高斯模糊：`applyDepth` 在原有压暗 ColorMatrix 基础上，用 `RenderEffect.createChainEffect` 串联 `createBlurEffect`，模糊半径 `UNDERLAY_BLUR_DP (18dp) × min(1, q/0.85)`，q > 0.85 线性收回 0（避免滑出后露出的页面还是虚的）；取消手势时模糊随进度回到 0；API 31+ 生效（低版本仍只有压暗）
+### 演示 App
+- 版本号更新为 1.3.19（versionCode 20），首页版本显示与设置页「更新日志」同步
+### 构建 / 验证
+- 库与 demo 的 Android Lint 均 0 项；单元测试 47 项全过
 ## v1.3.18
 毛玻璃「冻结」修复 + Snackbar 毛玻璃：
 ### 毛玻璃

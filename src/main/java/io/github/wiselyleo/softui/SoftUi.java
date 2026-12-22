@@ -1484,7 +1484,18 @@ public final class SoftUi {
     /** 滚轮数字选择器（系统 NumberPicker，值变化时回调）。 */
     public static android.widget.NumberPicker numberPicker(Context c, int min, int max,
                                                            int value, final IntCb cb) {
-        android.widget.NumberPicker np = new android.widget.NumberPicker(c);
+        // 系统 NumberPicker 的文字 / 分隔线颜色取自 Context 主题，而本库的 Activity 主题恒为浅色，
+        // 深色模式下滚轮文字会是一团黑；这里用深色 ContextThemeWrapper 创建它，并显式设置文字色
+        Context npc = c;
+        if (DARK) {
+            try {
+                npc = new android.view.ContextThemeWrapper(c, android.R.style.Theme_Material);
+            } catch (Throwable ignored) {}
+        }
+        android.widget.NumberPicker np = new android.widget.NumberPicker(npc);
+        if (DARK && android.os.Build.VERSION.SDK_INT >= 29) {
+            try { np.setTextColor(TEXT_PRIMARY); } catch (Throwable ignored) {}
+        }
         np.setMinValue(min);
         np.setMaxValue(max);
         np.setValue(Math.max(min, Math.min(max, value)));
@@ -2004,7 +2015,9 @@ public final class SoftUi {
             }
             final Context ctx = fhost.getContext();
             // 外层容器画背景 / 毛玻璃 / 圆角裁切 / 投影（同对话框面板）；内层 LinearLayout 只放内容
-            final android.widget.FrameLayout wrap = new android.widget.FrameLayout(ctx);
+            // 用 GlassBox（同 glass()）：它跳过 GlassView 子控件、先按内容（内层 bar）算自身高度，
+            // 否则 LiveGlass 在 AT_MOST（wrap_content）下会取满可用高度，把提示条撑成满屏
+            final android.widget.FrameLayout wrap = new GlassBox(ctx);
             wrap.setTag("softui:snackbar");
             wrap.setClickable(true);
             wrap.setElevation(dp(ctx, 6f));
@@ -2129,7 +2142,8 @@ public final class SoftUi {
         final boolean plain = style == BUTTON_PLAIN;
         final int normalFill = primary ? ACCENT : (plain ? 0x00000000 : BTN_SUBTLE);
         final int pressedFill = primary ? darken(ACCENT, 0.85f) : BTN_SUBTLE_PRESS;
-        final int disabledFill = primary ? DISABLED_ACCENT : (plain ? 0x00000000 : 0x0A000000);
+        final int disabledFill = primary ? DISABLED_ACCENT
+                : (plain ? 0x00000000 : (DARK ? 0x0DFFFFFF : 0x0A000000));
         // 圆角与 Card 等其它控件统一（RADIUS），毛玻璃化后不会和相邻面板圆角不一致而显得突兀
         final float radiusDp = RADIUS;
         android.graphics.drawable.StateListDrawable sl =
@@ -2608,6 +2622,8 @@ public final class SoftUi {
     private static final float DEPTH_GLASS_BLUR_DP = 18f;
     /** 下层（一级）页面在动画期间的最大压暗强度（0~1）。 */
     private static final float UNDERLAY_DIM = 0.24f;
+    /** 下层（一级）页面在预测返回 / 动画期间的最大高斯模糊半径（dp）。 */
+    private static final float UNDERLAY_BLUR_DP = 18f;
     private static java.lang.ref.WeakReference<View> underlayRef;
     /** 动画令牌：被手势 / 新动画打断后，挂起的 post 不再启动旧动画。 */
     private static final java.util.WeakHashMap<View, Object> depthTokens =
@@ -2796,19 +2812,28 @@ public final class SoftUi {
             if (gp instanceof ViewGroup) ((ViewGroup) gp).removeView(glass);
             glass.dispose();
         }
-        // 下层（一级）页面压暗：上层滑出时逐渐恢复亮度，体现景深
+        // 下层（一级）页面：随返回进度逐渐高斯模糊（预测返回跟手），同时按进度压暗；
+        // 上层滑出（q→1）时压暗逐渐恢复；模糊在最后 15% 收回 0，避免露出的页面还是虚的
         View u = underlay();
         if (u != null && u != page && android.os.Build.VERSION.SDK_INT >= 31) {
-            float strength = 1f - q;
             try {
-                if (strength < 0.01f) {
+                if (q <= 0.001f || q >= 0.999f) {
                     u.setRenderEffect(null);
                 } else {
                     android.graphics.ColorMatrix cm = new android.graphics.ColorMatrix();
-                    float dim = 1f - UNDERLAY_DIM * strength;
+                    float dim = 1f - UNDERLAY_DIM * (1f - q);
                     cm.setScale(dim, dim, dim, 1f);
-                    u.setRenderEffect(android.graphics.RenderEffect.createColorFilterEffect(
-                            new android.graphics.ColorMatrixColorFilter(cm)));
+                    android.graphics.RenderEffect eff =
+                            android.graphics.RenderEffect.createColorFilterEffect(
+                                    new android.graphics.ColorMatrixColorFilter(cm));
+                    float blurPx = dp(c, UNDERLAY_BLUR_DP) * Math.min(1f, q / 0.85f);
+                    if (q > 0.85f) blurPx *= Math.max(0f, (1f - q) / 0.15f);
+                    if (blurPx > 0.5f) {
+                        eff = android.graphics.RenderEffect.createChainEffect(eff,
+                                android.graphics.RenderEffect.createBlurEffect(blurPx, blurPx,
+                                        android.graphics.Shader.TileMode.CLAMP));
+                    }
+                    u.setRenderEffect(eff);
                 }
             } catch (Throwable ignored) {}
         }

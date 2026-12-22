@@ -278,7 +278,11 @@ public class SettingsDemoActivity extends BackActivity {
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "v1.3.18\n"
+    private static final String CHANGELOG = "v1.3.19\n"
+            + "· 修复 Snackbar 尺寸异常（LiveGlass 把提示条撑成满屏）：外层改用 GlassBox 按内容测量"
+            + "· 深色模式补齐 NumberPicker / ColorSlider / Slider / 按钮禁用态"
+            + "· 预测返回：一级页面随返回进度逐渐高斯模糊（API 31+）"
+            + "v1.3.18\n"
             + "· 修复系统切换深浅色后毛玻璃「冻结」：滚动监听改为每个滚动容器各自挂一份"
             + "· Snackbar 补上毛玻璃（LiveGlass 采样页面内容 + 壁纸，同对话框面板）"
             + "v1.3.17\n"
