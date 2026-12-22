@@ -24,6 +24,7 @@ public class SoftUiDemoActivity extends SoftUi.BackActivity {
         super.onCreate(savedInstanceState);
         SoftUi.initTheme(this);
         SoftUi.edgeToEdge(this);
+        DemoPrefs.apply(this);   // 全局毛玻璃控件开关（来自首页）
 
         // 页面壳：毛玻璃顶栏 + 返回按钮（壁纸作为毛玻璃背景底图）
         android.graphics.Bitmap wall = Wallpapers.current(this);

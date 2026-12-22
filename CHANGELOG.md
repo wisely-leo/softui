@@ -1,4 +1,16 @@
 # Changelog
+## v1.3.8
+所有控件支持高斯模糊（毛玻璃背景）：
+### 控件毛玻璃
+- 新增 `glass(view)` / `glass(view, blurDp)` / `glass(view, blurDp, tintColor)`：任意控件都能铺毛玻璃背景——对齐原背景圆角，铺一层采样壁纸的高斯模糊底图，原背景色按 `GLASS_FILL_ALPHA`（默认 0.62）半透明覆盖 + `GLASS_EDGE` 描边（`getOutline` 跟随圆角，`Card` 的 `clipToOutline` 仍然生效）；无背景的控件用 `tintColor` 或 `GLASS_TINT` 铺一层玻璃
+- 新增 `glassAll(root)` / `glassAll(root, blurDp)` / `unglassAll(root)` / `unglass(view)`：递归给页面里所有带圆角实心背景的控件（卡片、按钮、输入框、文本域、角标…）启用 / 撤销毛玻璃；透明背景与 `pressFeedback` 按压层自动跳过
+- 模糊底图由 `GlassBlur` 统一计算并缓存：壁纸按 1/4 缩放 + 3 次盒式模糊（近似高斯，半径取 `GLASS_BLUR_DP`，默认 18dp），所有毛玻璃控件共享同一张，不依赖 RenderEffect（API 26+ 全版本可用）
+- 滚动时由 `GlassSync` 统一失效重绘，模糊底图与屏幕坐标保持对齐（页面滑动时相对底层壁纸偏移不变，无需重算）
+- 新增全局开关 `setGlassControls(boolean)`（`GLASS_CONTROLS`）：开启后 `scrollingScreen` 创建的页面会在布局完成后自动 `glassAll` 内容区，`snackbar` 也跟随玻璃化
+### 演示 App
+- 首页「外观」新增「全部控件毛玻璃」开关（`DemoPrefs` 持久化，开启后重建页面），开启后首页 / 组件示例 / 设置页业务层示例的所有控件都改用高斯模糊背景
+- 未选择壁纸时用内置的柔和渐变默认壁纸（蓝紫 → 橙粉 + 光斑），保证毛玻璃控件随时有底图可采样；「恢复默认壁纸」即回到它
+- 版本号更新为 1.3.8（versionCode 9）
 ## v1.3.7
 景深压暗回归 + 动画可打断 + 演示 App 更换壁纸：
 ### 页面过渡

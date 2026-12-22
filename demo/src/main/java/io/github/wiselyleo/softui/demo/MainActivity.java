@@ -22,6 +22,7 @@ public class MainActivity extends SoftUi.BackActivity {
         super.onCreate(savedInstanceState);
         SoftUi.initTheme(this);
         SoftUi.edgeToEdge(this);
+        DemoPrefs.apply(this);   // 读取全局毛玻璃控件开关（上次选择）
         wall = Wallpapers.current(this);
         page = (wall != null)
                 ? SoftUi.scrollingScreen(this, "SoftUi 组件库", wall)
@@ -38,15 +39,18 @@ public class MainActivity extends SoftUi.BackActivity {
                         this::openSettings)));
         root.addView(SoftUi.group(this, "外观"));
         root.addView(SoftUi.card(this,
+                SoftUi.toggle(this, "全部控件毛玻璃", DemoPrefs.glassControls(this),
+                        this::toggleGlass),
                 SoftUi.actionArrowBlock(this, "更换壁纸",
-                        wall != null ? "当前：已设置壁纸（可重新选择或恢复默认）"
-                                : "从相册选图，作为页面背后的毛玻璃背景底图",
+                        Wallpapers.has(this)
+                                ? "当前：自选壁纸（可重新选择或恢复默认）"
+                                : "当前：内置渐变默认壁纸（可从相册选图作为毛玻璃背景底图）",
                         this::chooseWallpaper)));
         root.addView(SoftUi.group(this, "说明"));
         root.addView(SoftUi.card(this,
                 SoftUi.infoBlock(this, "SoftUi",
                         "零依赖单文件 Android UI 组件库；本 Demo 演示全部公开组件"),
-                SoftUi.info(this, "版本", "v1.3.7")));
+                SoftUi.info(this, "版本", "v1.3.8")));
         setContentView(page);
     }
     @Override
@@ -67,6 +71,12 @@ public class MainActivity extends SoftUi.BackActivity {
                 return;
             }
         }
+    }
+    /** 切换全局控件毛玻璃：保存选择并重建页面（所有控件改用高斯模糊背景）。 */
+    private void toggleGlass(boolean on) {
+        DemoPrefs.setGlassControls(this, on);
+        SoftUi.toast(this, on ? "已开启全部控件毛玻璃" : "已关闭全部控件毛玻璃");
+        recreate();
     }
     private void chooseWallpaper() {
         SoftUi.singleChoiceDialog(page, "更换壁纸",

@@ -25,6 +25,7 @@ public class SettingsDemoActivity extends SoftUi.BackActivity {
         super.onCreate(savedInstanceState);
         SoftUi.initTheme(this);
         SoftUi.edgeToEdge(this);
+        DemoPrefs.apply(this);   // 全局毛玻璃控件开关（来自首页）
 
         // 1) 持久化：使用应用私有 SharedPreferences；同名 key 自动记忆（无参构造为内存实现）
         store = new SettingsStore(this, "softui_demo_settings");

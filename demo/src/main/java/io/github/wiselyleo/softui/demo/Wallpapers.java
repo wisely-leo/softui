@@ -16,7 +16,8 @@ import java.io.OutputStream;
 
 /**
  * 演示 App 的壁纸：从相册选择后压缩保存到应用私有目录，
- * 各页面创建时通过 {@code SoftUi.scrollingScreen(..., bg)} / {@code BackdropView} 作为毛玻璃背景底图。
+ * 各页面创建时通过 {@code SoftUi.scrollingScreen(..., bg)} / {@code BackdropView} 作为毛玻璃背景底图；
+ * 未选择壁纸时用内置渐变默认壁纸，保证毛玻璃控件随时有底图可采样。
  */
 final class Wallpapers {
     private static final String FILE_NAME = "wallpaper.jpg";
@@ -29,17 +30,49 @@ final class Wallpapers {
         return new File(c.getApplicationContext().getFilesDir(), FILE_NAME);
     }
 
-    /** 当前壁纸；未设置返回 null。 */
+    /** 当前壁纸；未设置时返回内置的渐变默认壁纸（保证毛玻璃有底图可采样）。 */
     static synchronized Bitmap current(Context c) {
         if (!loaded) {
             loaded = true;
             cache = decodeFile(file(c));
         }
-        return (cache != null && !cache.isRecycled()) ? cache : null;
+        if (cache != null && !cache.isRecycled()) return cache;
+        return defaultWallpaper(c);
     }
 
+    /** 是否为用户自选壁纸（false 时为内置默认壁纸）。 */
     static synchronized boolean has(Context c) {
-        return current(c) != null;
+        if (!loaded) {
+            loaded = true;
+            cache = decodeFile(file(c));
+        }
+        return cache != null && !cache.isRecycled();
+    }
+
+    private static Bitmap defaultCache;
+
+    /** 内置默认壁纸：蓝紫到橙粉的柔和渐变 + 两个光斑（半分辨率生成，供毛玻璃采样）。 */
+    private static synchronized Bitmap defaultWallpaper(Context c) {
+        if (defaultCache != null && !defaultCache.isRecycled()) return defaultCache;
+        int w = Math.max(1, c.getResources().getDisplayMetrics().widthPixels / 2);
+        int h = Math.max(1, c.getResources().getDisplayMetrics().heightPixels / 2);
+        try {
+            Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas cv = new android.graphics.Canvas(bmp);
+            android.graphics.Paint p = new android.graphics.Paint(
+                    android.graphics.Paint.ANTI_ALIAS_FLAG);
+            p.setShader(new android.graphics.LinearGradient(0, 0, w, h,
+                    new int[]{0xFF3A7BD5, 0xFF6A5ACD, 0xFFB06AB3, 0xFFFFA07A},
+                    null, android.graphics.Shader.TileMode.CLAMP));
+            cv.drawRect(0, 0, w, h, p);
+            p.setShader(null);
+            p.setColor(0x40FFFFFF);
+            cv.drawCircle(w * 0.25f, h * 0.22f, w * 0.35f, p);
+            p.setColor(0x33FFD1DC);
+            cv.drawCircle(w * 0.8f, h * 0.7f, w * 0.45f, p);
+            defaultCache = bmp;
+        } catch (Throwable ignored) {}
+        return defaultCache;
     }
 
     /** 保存并设为当前壁纸（b 为 null 等价于清除）。 */
