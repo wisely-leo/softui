@@ -12,6 +12,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
 import io.github.wiselyleo.softui.SoftUi;
+import io.github.wiselyleo.softui.Card;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -218,7 +219,7 @@ public final class SettingsPage {
 
     private void flushCard(LinearLayout content, List<View> children) {
         if (children.isEmpty()) return;
-        SoftUi.Card card = SoftUi.card(context, children.toArray(new View[0]));
+        Card card = SoftUi.card(context, children.toArray(new View[0]));
         SoftUi.stack(content, card);
         children.clear();
     }

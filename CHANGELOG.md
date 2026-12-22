@@ -1,4 +1,19 @@
 # Changelog
+## v1.3.11
+按钮毛玻璃修复 + 弹窗点空白关闭 + 文字对比度 + 控件按文件拆分：
+### 控件毛玻璃
+- 修复按钮等控件毛玻璃看不到效果：`glass()` 去掉「无内边距 FrameLayout 就地插 StaticGlass」分支（FrameLayout 在父测量为 EXACTLY 且只有一个 MATCH_PARENT 子控件时不会重新测量子控件，StaticGlass 停在 0 尺寸），改为统一包一层 `GlassBox`（`onMeasure` 里按容器最终尺寸 EXACTLY 重测玻璃层）
+- 修复「文字与控件背景区分不开」：`glassTint` 改为单参，只按填充色本身是否为重点色决定彩色玻璃；「中性填充 + 强调色文字」的控件（次按钮等）不再被染成强调色，恢复中性透玻璃，文字自然可读
+### 对话框
+- 所有不带取消 / 确定按钮的弹窗（`infoDialog` / `singleChoiceDialog` / 无按钮的自定义 `PanelBuilder`）均支持点击空白处关闭：`dialogButton()` 给按钮打 `TAG_DIALOG_BUTTON` 标记，`showPanel` 递归检查 `hasDialogButtons(panel)`，没有按钮时给遮罩挂 dismiss 点击
+### 组件拆分
+- `SoftUi.java` 由 4600+ 行拆到约 3100 行（保留工厂方法 / 主题 token / 对话框 / 页面壳），19 个控件成为同包顶级类：`Switch` / `Slider` / `ColorSlider` / `ProgressView` / `LoadingView` / `Card` / `Row` / `Backdrop` / `BackdropView` / `GlassView` / `StaticGlass` / `LiveGlass` / `GlassSync` / `GlassDrawable` / `Effects` / `SegmentedView` / `BackActivity` / `BackButton` / `TabBar`
+- 库内辅助方法（`text` / `roundRect` / `blend` / `fmt` / `reportError` / `schedulePressGroupRefresh`）改为包内可见，供拆出文件静态导入
+- 原嵌套写法 `SoftUi.Card` / `SoftUi.BackActivity` 等改为顶层类名（`Card` / `BackActivity` 等），库内 `SettingsPage` 与 demo 已同步更新
+### 演示 App
+- 版本号更新为 1.3.11（versionCode 12），首页版本显示与设置页「更新日志」同步
+### 构建 / 验证
+- 库与 demo 的 Android Lint 均 0 项；单元测试 47 项全过
 ## v1.3.10
 按钮毛玻璃修正 + 文本控件圆角对齐：
 ### 控件毛玻璃

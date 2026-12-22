@@ -23,7 +23,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * SoftUi — Android 设置页风格通用组件库（单文件实现，零第三方依赖）。
+ * SoftUi — Android 设置页风格通用组件库（按控件分文件，零第三方依赖）。
  *
  * <p>提供自绘开关 / 滑块 / 分段选择、卡片 / 设置行 / 分组、对话框与玻璃（RenderEffect）效果等组件。</p>
  *
@@ -45,7 +45,7 @@ public final class SoftUi {
     }
     private static volatile LogSink sLogSink = null;
     public static void setLogSink(LogSink sink) { sLogSink = sink; }
-    private static void reportError(String tag, String msg, Throwable t) {
+    static void reportError(String tag, String msg, Throwable t) {
         LogSink sink = sLogSink;
         if (sink != null) {
             try { sink.error(tag, msg, t); return; } catch (Throwable ignored) {}
@@ -390,11 +390,11 @@ public final class SoftUi {
         applyPressFeedback(v, roundTop, roundBottom, fillColor);
     }
 
-    private static void schedulePressGroupRefresh(final View v) {
+    static void schedulePressGroupRefresh(final View v) {
         schedulePressGroupRefresh(v, 0);
     }
     private static final int PRESS_REFRESH_MAX_RETRY = 3;
-    private static void schedulePressGroupRefresh(final View v, final int attempt) {
+    static void schedulePressGroupRefresh(final View v, final int attempt) {
         if (v == null) return;
         try {
             final android.view.ViewParent p = v.getParent();
@@ -484,14 +484,14 @@ public final class SoftUi {
         } catch (Throwable ignored) {}
         return dp(c, 24f);
     }
-    private static TextView text(Context c, String s, float sp, int color) {
+    static TextView text(Context c, String s, float sp, int color) {
         TextView t = new TextView(c);
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
         return t;
     }
-    private static GradientDrawable roundRect(int fill, float radiusDp, Context c) {
+    static GradientDrawable roundRect(int fill, float radiusDp, Context c) {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.RECTANGLE);
         d.setColor(fill);
@@ -499,7 +499,7 @@ public final class SoftUi {
         return d;
     }
 
-    private static GradientDrawable roundRect(int fill, float radiusDp, int strokeColor,
+    static GradientDrawable roundRect(int fill, float radiusDp, int strokeColor,
                                              float strokeDp, Context c) {
         GradientDrawable d = roundRect(fill, radiusDp, c);
         if (strokeDp > 0f) d.setStroke(dp(c, strokeDp), strokeColor);
@@ -512,442 +512,7 @@ public final class SoftUi {
         l.setGravity(Gravity.CENTER_VERTICAL);
         return l;
     }
-    public static class Switch extends View {
-        public interface OnChange { void onChange(boolean value); }
-        public interface OnToggle { void onToggle(boolean value); }
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF rect = new RectF();
-        private boolean checked;
-        private float anim = 0f;
-        private OnChange cb;
-        private ValueAnimator animator;
-        private boolean dragging = false;
-        private float downX = 0f;
-        private float touchSlop;
-        private float pressScale = 1f;
-        private ValueAnimator scaleAnimator;
-        public Switch(Context c) {
-            super(c);
-            setClickable(true);
-            touchSlop = android.view.ViewConfiguration.get(c).getScaledTouchSlop();
-        }
-        public void setChecked(boolean v) {
-            if (checked == v) return;
-            checked = v;
-            animateTo(v ? 1f : 0f);
-            if (cb != null) cb.onChange(checked);
-        }
-        public void setCheckedImmediate(boolean v) {
-            if (animator != null) { animator.cancel(); animator = null; }
-            checked = v;
-            anim = v ? 1f : 0f;
-            invalidate();
-        }
-        public boolean isChecked() { return checked; }
-        public Switch setOnChange(OnChange c) { this.cb = c; return this; }
 
-        private void animatePress(boolean down) {
-            final float target = down ? 1.12f : 1.0f;
-            if (scaleAnimator != null) scaleAnimator.cancel();
-            scaleAnimator = ValueAnimator.ofFloat(pressScale, target);
-            scaleAnimator.setDuration(down ? 130L : 180L);
-            scaleAnimator.setInterpolator(down
-                    ? new android.view.animation.DecelerateInterpolator()
-                    : new android.view.animation.OvershootInterpolator(1.6f));
-            scaleAnimator.addUpdateListener(a -> {
-                pressScale = (Float) a.getAnimatedValue();
-                invalidate();
-            });
-            scaleAnimator.start();
-        }
-        private void animateTo(float target) {
-            if (animator != null) animator.cancel();
-            animator = ValueAnimator.ofFloat(anim, target);
-            animator.setDuration(180L);
-            animator.addUpdateListener(a -> {
-                anim = (float) a.getAnimatedValue();
-                invalidate();
-            });
-            animator.start();
-        }
-        private void snapTo(float target) {
-            if (animator != null) { animator.cancel(); animator = null; }
-            anim = target;
-            invalidate();
-        }
-        private void commitFromAnim() {
-            boolean target = anim >= 0.5f;
-            snapTo(target ? 1f : 0f);
-            if (target != checked) {
-                checked = target;
-                if (cb != null) cb.onChange(checked);
-            }
-        }
-        @Override protected void onMeasure(int w, int h) {
-            setMeasuredDimension(dp(getContext(), SWITCH_W), dp(getContext(), SWITCH_H));
-        }
-        @Override protected void onDraw(Canvas cv) {
-            float w = getWidth(), h = getHeight();
-            float r = h / 2f;
-            int off = SWITCH_OFF, on = ACCENT;
-            int trackColor = blend(off, on, anim);
-            paint.setColor(trackColor);
-            rect.set(0, 0, w, h);
-            cv.drawRoundRect(rect, r, r, paint);
-            float pad = dp(getContext(), KNOB_PAD);
-            float kr = r - pad;
-            float cx = pad + kr + (w - 2 * (pad + kr)) * anim;
-            float cy = h / 2f;
-            paint.setColor(KNOB);
-            cv.drawCircle(cx, cy, kr * pressScale, paint);
-        }
-        private float knobMinX() {
-            float h = getHeight();
-            float kr = h / 2f - dp(getContext(), KNOB_PAD);
-            return dp(getContext(), KNOB_PAD) + kr;
-        }
-        private float knobTravel() {
-            float w = getWidth(), h = getHeight();
-            float r = h / 2f;
-            float pad = dp(getContext(), KNOB_PAD);
-            float kr = r - pad;
-            return w - 2 * (pad + kr);
-        }
-        @Override public boolean onTouchEvent(MotionEvent e) {
-            if (!isEnabled()) return false;
-            switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN: {
-                    if (animator != null) { animator.cancel(); animator = null; }
-                    dragging = false;
-                    downX = e.getX();
-                    if (getParent() != null) {
-                        getParent().requestDisallowInterceptTouchEvent(true);
-                    }
-                    animatePress(true);
-                    return true;
-                }
-                case MotionEvent.ACTION_MOVE: {
-                    float dx = e.getX() - downX;
-                    if (!dragging && Math.abs(dx) > touchSlop) {
-                        dragging = true;
-                    }
-                    if (dragging) {
-                        float travel = knobTravel();
-                        if (travel > 0f) {
-                            float raw = (e.getX() - knobMinX()) / travel;
-                            anim = Math.max(0f, Math.min(1f, raw));
-                            invalidate();
-                        }
-                    }
-                    return true;
-                }
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL: {
-                    if (getParent() != null) {
-                        getParent().requestDisallowInterceptTouchEvent(false);
-                    }
-                    if (dragging) {
-                        commitFromAnim();
-                    } else {
-                        checked = !checked;
-                        animateTo(checked ? 1f : 0f);
-                        if (cb != null) cb.onChange(checked);
-                    }
-                    animatePress(false);
-                    dragging = false;
-                    if (e.getActionMasked() == MotionEvent.ACTION_UP) performClick();
-                    return true;
-                }
-            }
-            return true;
-        }
-        @Override public boolean performClick() { super.performClick(); return true; }
-    }
-    @SuppressLint("ViewConstructor")
-    public static class Slider extends View {
-        public interface OnChange { void onChange(float value); }
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private float downX, downY;
-        private boolean dragging = false;
-        private float touchSlop = -1f;
-        private final RectF track = new RectF();
-        private float min, max, value;
-        private float step = 0f;
-        private OnChange cb;
-        private float pressScale = 0.82f;
-        private ValueAnimator scaleAnimator;
-        public Slider(Context c, float value, float min, float max) {
-            super(c);
-            this.min = min; this.max = max; this.value = value;
-            setClickable(true);
-            touchSlop = android.view.ViewConfiguration.get(c).getScaledTouchSlop();
-        }
-        private TextView valueLabel = null;
-        private String valueLabelUnit = "";
-        void attachValueLabel(TextView label, String unit) {
-            valueLabel = label;
-            valueLabelUnit = unit == null ? "" : unit;
-        }
-        private void refreshLabel() {
-            if (valueLabel == null) return;
-            final String label = fmt(value) + valueLabelUnit;
-            valueLabel.setText(label);
-        }
-        public float getValue() { return value; }
-        public void setValue(float v) {
-            value = snapValue(v);
-            refreshLabel();
-            invalidate();
-        }
-        public Slider setStep(float step) {
-            this.step = step > 0f ? step : 0f;
-            snap();
-            invalidate();
-            return this;
-        }
-        private float snapValue(float v) {
-            float clamped = Math.max(min, Math.min(max, v));
-            if (step <= 0f) return clamped;
-            float k = Math.round((clamped - min) / step);
-            float snapped = min + k * step;
-            snapped = Math.max(min, Math.min(max, snapped));
-            return Math.round(snapped * 1e6f) / 1e6f;
-        }
-        private void snap() { value = snapValue(value); }
-        public Slider setOnChange(OnChange c) { this.cb = c; return this; }
-
-        private void animatePress(boolean active) {
-            final float target = active ? 1.12f : 0.82f;
-            if (scaleAnimator != null) scaleAnimator.cancel();
-            scaleAnimator = ValueAnimator.ofFloat(pressScale, target);
-            scaleAnimator.setDuration(active ? 130L : 200L);
-            scaleAnimator.setInterpolator(active
-                    ? new android.view.animation.DecelerateInterpolator()
-                    : new android.view.animation.OvershootInterpolator(1.4f));
-            scaleAnimator.addUpdateListener(a -> {
-                pressScale = (Float) a.getAnimatedValue();
-                invalidate();
-            });
-            scaleAnimator.start();
-        }
-        @Override protected void onMeasure(int w, int h) {
-            setMeasuredDimension(dp(getContext(), SLIDER_W), dp(getContext(), SWITCH_H));
-        }
-        @Override protected void onDraw(Canvas cv) {
-            float w = getWidth(), h = getHeight();
-            float trackH = dp(getContext(), TRACK_H);
-            float maxTh = dp(getContext(), THUMB_R) * 1.12f;
-            float th = dp(getContext(), THUMB_R) * pressScale;
-            float cy = h / 2f;
-            float left = maxTh, right = w - maxTh;
-            float frac = (max > min) ? (value - min) / (max - min) : 0f;
-            boolean en = isEnabled();
-            int cTrack = en ? TRACK : DISABLED_TRACK;
-            int cAccent = en ? ACCENT : DISABLED_ACCENT;
-            int cKnob = en ? KNOB : DISABLED_KNOB;
-            paint.setColor(cTrack);
-            track.set(left, cy - trackH / 2f, right, cy + trackH / 2f);
-            cv.drawRoundRect(track, trackH / 2f, trackH / 2f, paint);
-            float cx = left + (right - left) * frac;
-            paint.setColor(cAccent);
-            track.set(left, cy - trackH / 2f, cx, cy + trackH / 2f);
-            cv.drawRoundRect(track, trackH / 2f, trackH / 2f, paint);
-            paint.setColor(cKnob);
-            cv.drawCircle(cx, cy, th, paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(getContext(), 0.5f));
-            paint.setColor(0x1F000000);
-            cv.drawCircle(cx, cy, th, paint);
-            paint.setStyle(Paint.Style.FILL);
-        }
-        @Override public boolean onTouchEvent(MotionEvent e) {
-            switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    downX = e.getX(); downY = e.getY();
-                    dragging = false;
-                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-                    animatePress(true);
-                    return true;
-                case MotionEvent.ACTION_MOVE: {
-                    if (!dragging) {
-                        float dx = Math.abs(e.getX() - downX);
-                        float dy = Math.abs(e.getY() - downY);
-                        if (dx < touchSlop && dy < touchSlop) return true;
-                        if (dy > dx) {
-                            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-                            dragging = false;
-                            animatePress(false);
-                            return false;
-                        }
-                        dragging = true;
-                    }
-                    applyX(e.getX());
-                    return true;
-                }
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-                    if (dragging) {
-                        applyX(e.getX());
-                        if (cb != null) cb.onChange(value);
-                    }
-                    dragging = false;
-                    animatePress(false);
-                    if (e.getActionMasked() == MotionEvent.ACTION_UP) performClick();
-                    return true;
-            }
-            return true;
-        }
-        @Override public boolean performClick() { super.performClick(); return true; }
-        private void applyX(float x) {
-            float th = dp(getContext(), THUMB_R) * 1.12f;
-            float left = th, right = getWidth() - th;
-            float frac = (right > left) ? (x - left) / (right - left) : 0f;
-            frac = Math.max(0f, Math.min(1f, frac));
-            value = snapValue(min + (max - min) * frac);
-            refreshLabel();
-            invalidate();
-            if (cb != null) cb.onChange(value);
-        }
-    }
-
-    @SuppressLint("ViewConstructor")
-    public static class ColorSlider extends View {
-        public interface OnColorChange { void onChange(int color, float hue01); }
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private android.graphics.LinearGradient rainbow;
-        private float rainbowLeft = Float.NaN, rainbowRight = Float.NaN;
-        private final float[] hsv = new float[3];
-        private float downX, downY;
-        private boolean dragging = false;
-        private float touchSlop = -1f;
-        private final RectF track = new RectF();
-
-        private float frac = 0f;
-        private OnColorChange cb;
-        private float pressScale = 0.82f;
-        private ValueAnimator scaleAnimator;
-        private boolean enabledColor = true;
-
-        public ColorSlider(Context c, float startFrac) {
-            super(c);
-            this.frac = Math.max(0f, Math.min(1f, startFrac));
-            setClickable(true);
-            touchSlop = android.view.ViewConfiguration.get(c).getScaledTouchSlop();
-        }
-
-        public void setFrac(float f) { frac = Math.max(0f, Math.min(1f, f)); invalidate(); }
-        public ColorSlider setOnChange(OnColorChange c) { this.cb = c; return this; }
-
-        public int currentColor() {
-            if (!enabledColor) return 0x9E9E9E;
-            hsv[0] = frac * 360f; hsv[1] = 0.72f; hsv[2] = 0.88f;
-            return android.graphics.Color.HSVToColor(hsv);
-        }
-
-        private void animatePress(boolean active) {
-            final float target = active ? 1.12f : 0.82f;
-            if (scaleAnimator != null) scaleAnimator.cancel();
-            scaleAnimator = ValueAnimator.ofFloat(pressScale, target);
-            scaleAnimator.setDuration(active ? 130L : 200L);
-            scaleAnimator.addUpdateListener(a -> { pressScale = (Float) a.getAnimatedValue(); invalidate(); });
-            scaleAnimator.start();
-        }
-        @Override protected void onMeasure(int w, int h) {
-            setMeasuredDimension(dp(getContext(), SLIDER_W), dp(getContext(), SWITCH_H));
-        }
-        @Override protected void onDraw(Canvas cv) {
-            float w = getWidth(), h = getHeight();
-            float trackH = dp(getContext(), Math.max(TRACK_H, 8f));
-            float maxTh = dp(getContext(), THUMB_R) * 1.12f;
-            float th = dp(getContext(), THUMB_R) * pressScale;
-            float cy = h / 2f;
-            float left = maxTh, right = w - maxTh;
-            track.set(left, cy - trackH / 2f, right, cy + trackH / 2f);
-            if (rainbow == null
-                    || Math.abs(rainbowLeft - left) > 0.5f
-                    || Math.abs(rainbowRight - right) > 0.5f) {
-                int[] colors = new int[37];
-                for (int i = 0; i <= 36; i++) {
-                    hsv[0] = i * 10f; hsv[1] = 0.72f; hsv[2] = 0.88f;
-                    colors[i] = android.graphics.Color.HSVToColor(hsv);
-                }
-                rainbow = new android.graphics.LinearGradient(left, 0, right, 0, colors, null,
-                        android.graphics.Shader.TileMode.CLAMP);
-                rainbowLeft = left;
-                rainbowRight = right;
-            }
-            paint.setShader(enabledColor ? rainbow : null);
-            if (!enabledColor) paint.setColor(0xFFD0D0D0);
-            float r = trackH / 2f;
-            cv.drawRoundRect(track, r, r, paint);
-            paint.setShader(null);
-
-            border.setStyle(Paint.Style.STROKE);
-            border.setStrokeWidth(dp(getContext(), 0.7f));
-            border.setColor(0x22000000);
-            cv.drawRoundRect(track, r, r, border);
-
-            float cx = left + (right - left) * frac;
-            if (enabledColor) {
-                hsv[0] = frac * 360f; hsv[1] = 0.72f; hsv[2] = 0.88f;
-                paint.setColor(android.graphics.Color.HSVToColor(hsv));
-            } else {
-                paint.setColor(0xFFBDBDBD);
-            }
-            cv.drawCircle(cx, cy, th, paint);
-            border.setStrokeWidth(dp(getContext(), 1.5f));
-            border.setColor(0xFFFFFFFF);
-            cv.drawCircle(cx, cy, th, border);
-        }
-        @Override public boolean onTouchEvent(MotionEvent e) {
-            if (!isEnabled()) return false;
-            switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    downX = e.getX(); downY = e.getY();
-                    dragging = false;
-                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-                    animatePress(true);
-                    return true;
-                case MotionEvent.ACTION_MOVE: {
-                    if (!dragging) {
-                        float dx = Math.abs(e.getX() - downX);
-                        float dy = Math.abs(e.getY() - downY);
-                        if (dx < touchSlop && dy < touchSlop) return true;
-                        if (dy > dx) {
-                            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-                            dragging = false; animatePress(false); return false;
-                        }
-                        dragging = true;
-                    }
-                    applyX(e.getX());
-                    return true;
-                }
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-                    if (dragging) { applyX(e.getX()); fire(); }
-                    dragging = false;
-                    animatePress(false);
-                    if (e.getActionMasked() == MotionEvent.ACTION_UP) performClick();
-                    return true;
-            }
-            return true;
-        }
-        @Override public boolean performClick() { super.performClick(); return true; }
-        private void applyX(float x) {
-            float th = dp(getContext(), THUMB_R) * 1.12f;
-            float left = th, right = getWidth() - th;
-            float f = (right > left) ? (x - left) / (right - left) : 0f;
-            frac = Math.max(0f, Math.min(1f, f));
-            invalidate();
-            fire();
-        }
-        private void fire() {
-            if (cb != null) cb.onChange(currentColor(), frac);
-        }
-    }
 
     public static View colorSlider(Context c, String title, float startFrac,
                                    ColorSlider.OnColorChange cb) {
@@ -1003,39 +568,6 @@ public final class SoftUi {
         setToggleChecked(row, checked, false);
     }
     /** 横向进度条（自绘、确定进度 0..1）。 */
-    @SuppressLint("ViewConstructor")
-    public static class ProgressView extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF rect = new RectF();
-        private float progress = 0f;
-        public ProgressView(Context c) {
-            super(c);
-        }
-        public ProgressView setProgress(float v) {
-            progress = Math.max(0f, Math.min(1f, v));
-            invalidate();
-            return this;
-        }
-        public float getProgress() { return progress; }
-        @Override protected void onMeasure(int w, int h) {
-            setMeasuredDimension(resolveSize(dp(getContext(), 200f), w),
-                    resolveSize(dp(getContext(), 4f), h));
-        }
-        @Override protected void onDraw(Canvas cv) {
-            float w = getWidth(), h = getHeight();
-            if (w <= 0f || h <= 0f) return;
-            float r = h / 2f;
-            paint.setColor(isEnabled() ? TRACK : DISABLED_TRACK);
-            rect.set(0, 0, w, h);
-            cv.drawRoundRect(rect, r, r, paint);
-            float fw = w * progress;
-            if (fw > 0f) {
-                paint.setColor(isEnabled() ? ACCENT : DISABLED_ACCENT);
-                rect.set(0, 0, fw, h);
-                cv.drawRoundRect(rect, r, r, paint);
-            }
-        }
-    }
     /** 创建横向进度条（0..1）。 */
     public static ProgressView progress(Context c, float value) {
         ProgressView p = new ProgressView(c);
@@ -1043,75 +575,6 @@ public final class SoftUi {
         return p;
     }
     /** 加载中指示（自绘旋转圆弧，不确定进度）。attach 到窗口后自动开始旋转，detach 自动停止。 */
-    @SuppressLint("ViewConstructor")
-    public static class LoadingView extends View {
-        private final Paint lp = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF lrect = new RectF();
-        private float angle = 0f;
-        private ValueAnimator spinner;
-        private float sizeDp = 28f;
-        private float strokeDp = 3f;
-        public LoadingView(Context c) {
-            super(c);
-        }
-        /** 直径（dp，默认 28）。 */
-        public LoadingView setSizeDp(float dpValue) {
-            sizeDp = Math.max(8f, dpValue);
-            requestLayout();
-            return this;
-        }
-        /** 线宽（dp，默认 3）。 */
-        public LoadingView setStrokeDp(float dpValue) {
-            strokeDp = Math.max(1f, dpValue);
-            invalidate();
-            return this;
-        }
-        public void start() {
-            if (spinner != null || !isAttachedToWindow()) return;
-            spinner = ValueAnimator.ofFloat(0f, 360f);
-            spinner.setDuration(900L);
-            spinner.setRepeatCount(ValueAnimator.INFINITE);
-            spinner.setInterpolator(new android.view.animation.LinearInterpolator());
-            spinner.addUpdateListener(a -> {
-                angle = (Float) a.getAnimatedValue();
-                invalidate();
-            });
-            spinner.start();
-        }
-        public void stop() {
-            if (spinner != null) {
-                try { spinner.cancel(); } catch (Throwable ignored) {}
-                spinner = null;
-            }
-        }
-        @Override protected void onAttachedToWindow() {
-            super.onAttachedToWindow();
-            start();
-        }
-        @Override protected void onDetachedFromWindow() {
-            stop();
-            super.onDetachedFromWindow();
-        }
-        @Override protected void onMeasure(int w, int h) {
-            int s = dp(getContext(), sizeDp);
-            setMeasuredDimension(resolveSize(s, w), resolveSize(s, h));
-        }
-        @Override protected void onDraw(Canvas cv) {
-            float w = getWidth(), h = getHeight();
-            if (w <= 0f || h <= 0f) return;
-            float stroke = dp(getContext(), strokeDp);
-            float r = Math.min(w, h) / 2f - stroke / 2f;
-            if (r <= 0f) return;
-            lrect.set(w / 2f - r, h / 2f - r, w / 2f + r, h / 2f + r);
-            lp.setStyle(Paint.Style.STROKE);
-            lp.setStrokeWidth(stroke);
-            lp.setStrokeCap(Paint.Cap.ROUND);
-            lp.setColor(isEnabled() ? TRACK : DISABLED_TRACK);
-            cv.drawArc(lrect, 0f, 360f, false, lp);
-            lp.setColor(isEnabled() ? ACCENT : DISABLED_ACCENT);
-            cv.drawArc(lrect, angle, 100f, false, lp);
-        }
-    }
     /** 创建加载中指示（旋转圆弧）。 */
     public static LoadingView loading(Context c) {
         return new LoadingView(c);
@@ -1362,217 +825,6 @@ public final class SoftUi {
         if (s != null) s.setValue(v);
     }
 
-    public static class Card extends android.widget.FrameLayout {
-        private final LinearLayout inner;
-        private StaticGlass glass;
-        public Card(Context c) {
-            super(c);
-            setBackground(roundRect(CARD_FILL, RADIUS, c));
-
-            setClipToOutline(true);
-            inner = new LinearLayout(c);
-            inner.setOrientation(LinearLayout.VERTICAL);
-            addView(inner, new android.widget.FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT));
-            inner.setPadding(dp(c, PAD), dp(c, PAD / 2f), dp(c, PAD), dp(c, PAD / 2f));
-
-            inner.setClipToPadding(false);
-        }
-
-        public void refreshPressGroup() {
-            java.util.List<View> rows = new java.util.ArrayList<>();
-            collectRows(inner, rows);
-            final int m = rows.size();
-            for (int k = 0; k < m; k++) {
-                View ch = rows.get(k);
-                boolean first = (k == 0), last = (k == m - 1);
-                if (SoftUi.isPressable(ch)) {
-                    SoftUi.applyPressFeedback(ch, first, last, cardPressFill);
-                }
-            }
-            inner.setClipChildren(false);
-        }
-
-        private Integer cardPressFill = null;
-
-        public Card setPressFill(int color) {
-            cardPressFill = color;
-            postRefreshPressGroup();
-            return this;
-        }
-
-        public Card clearPressFill() {
-            cardPressFill = null;
-            postRefreshPressGroup();
-            return this;
-        }
-        private static void collectRows(ViewGroup parent, java.util.List<View> out) {
-            if (parent == null) return;
-            final int n = parent.getChildCount();
-            for (int i = 0; i < n; i++) {
-                View ch = parent.getChildAt(i);
-                if (ch.getVisibility() != View.VISIBLE) continue;
-                if (SoftUi.isPressable(ch)) {
-                    out.add(ch);
-                } else if (SoftUi.isRowGroup(ch)) {
-                    ((ViewGroup) ch).setClipChildren(false);
-                    ((ViewGroup) ch).setClipToPadding(false);
-                    collectRows((ViewGroup) ch, out);
-                } else {
-                    out.add(ch);
-                }
-            }
-        }
-        @Override public void addView(View child, int index, ViewGroup.LayoutParams params) {
-            if (inner != null && child != inner) {
-                inner.addView(child, params);
-                postRefreshPressGroup();
-                return;
-            }
-            super.addView(child, index, params);
-        }
-        @Override public void addView(View child) {
-            if (inner != null && child != inner) {
-                inner.addView(child);
-                postRefreshPressGroup();
-                return;
-            }
-            super.addView(child);
-        }
-        private boolean pressGroupScheduled = false;
-
-        public static void requestRefresh(View v) {
-            try {
-                android.view.ViewParent p = v == null ? null : v.getParent();
-                while (p instanceof android.view.View) {
-                    if (p instanceof Card) { ((Card) p).postRefreshPressGroup(); return; }
-                    p = ((android.view.View) p).getParent();
-                }
-            } catch (Throwable ignored) {}
-        }
-
-        public void postRefreshPressGroup() {
-            if (pressGroupScheduled) return;
-            pressGroupScheduled = true;
-            post(new Runnable() {
-                @Override public void run() {
-                    pressGroupScheduled = false;
-                    refreshPressGroup();
-                }
-            });
-        }
-        public void enableGlass(float radiusDp, int tintColor) {
-            if (glass != null) return;
-            setBackground(null);
-            glass = new StaticGlass(getContext(), radiusDp, tintColor, RADIUS);
-            super.addView(glass, 0, new android.widget.FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT));
-            glass.start();
-        }
-    }
-    @SuppressLint("ViewConstructor")
-    public static class Row extends LinearLayout {
-        public Row(Context c, String title, View right, boolean divider) {
-            super(c);
-            setOrientation(VERTICAL);
-            LinearLayout line = new LinearLayout(c);
-            line.setOrientation(HORIZONTAL);
-            line.setGravity(Gravity.CENTER_VERTICAL);
-            line.setMinimumHeight(dp(c, ROW_H));
-            TextView tv = text(c, title, BODY_SIZE, TEXT_PRIMARY);
-            tv.setId(ROW_TITLE_ID);
-            line.addView(tv, new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            if (right != null) line.addView(right);
-            addView(line, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT));
-            if (divider) {
-                View d = new View(c);
-                d.setBackgroundColor(DIVIDER);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(c, 0.5f)));
-                d.setLayoutParams(lp);
-                addView(d);
-            }
-        }
-        public Row setRowClickSwitch(final Switch sw) {
-            if (sw == null) return this;
-            setClickable(true);
-            setFocusable(true);
-            markPressable(this, rowPressFill);
-            setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
-            return this;
-        }
-
-        private Integer rowPressFill = null;
-
-        public Row pressFill(int color) {
-            rowPressFill = color;
-            setTag(PRESS_FILL_TAG, (Integer) color);
-            requestRefresh();
-            return this;
-        }
-
-        public Row clearPressFill() {
-            rowPressFill = null;
-            setTag(PRESS_FILL_TAG, (Integer) null);
-            requestRefresh();
-            return this;
-        }
-
-        private void requestRefresh() {
-            SoftUi.schedulePressGroupRefresh(this);
-        }
-
-        public Switch switchView() {
-            View v = findSwitch(this);
-            return (v instanceof Switch) ? (Switch) v : null;
-        }
-        public Row setOnToggle(final Switch.OnToggle cb) {
-            final View right = findSwitch(this);
-            if (right instanceof Switch) {
-                ((Switch) right).setOnChange(value -> {
-                    if (cb != null) cb.onToggle(value);
-                });
-            }
-            setClickable(true);
-            setFocusable(true);
-            markPressable(this, rowPressFill);
-            setOnClickListener(v -> {
-                if (right instanceof Switch) {
-                    Switch sw = (Switch) right;
-                    sw.setChecked(!sw.isChecked());
-                }
-            });
-            return this;
-        }
-        private static View findSwitch(ViewGroup g) {
-            for (int i = 0; i < g.getChildCount(); i++) {
-                View c = g.getChildAt(i);
-                if (c instanceof Switch) return c;
-                if (c instanceof ViewGroup) {
-                    View r = findSwitch((ViewGroup) c);
-                    if (r != null) return r;
-                }
-            }
-            return null;
-        }
-        public Row indent(Context c, float dpExtra) {
-            View v = getChildAt(0);
-            if (v instanceof LinearLayout) {
-                LinearLayout line = (LinearLayout) v;
-                if (line.getChildCount() > 0) {
-                    View title = line.getChildAt(0);
-                    title.setPadding(dp(c, dpExtra), title.getPaddingTop(),
-                            title.getPaddingRight(), title.getPaddingBottom());
-                }
-            }
-            return this;
-        }
-    }
     public static boolean blur(View v, float radiusDp) {
         if (v == null) return false;
         return Effects.selfBlur(v, radiusDp);
@@ -1597,8 +849,8 @@ public final class SoftUi {
 
     /**
      * 给控件开启毛玻璃背景（复用 StaticGlass：采样壁纸 + RenderEffect 模糊 + GlassDrawable 着色/描边）。
-     * ViewGroup 控件（Card 用 enableGlass，FrameLayout 就地插 StaticGlass）；其余控件（按钮/输入框/角标…）
-     * 包一层毛玻璃容器。返回代表该控件的视图（可能是包装容器）；无法处理时返回原视图。
+     * Card 走既有 enableGlass；其余控件（按钮/输入框/角标…）包一层 GlassBox 毛玻璃容器。
+     * 返回代表该控件的视图（可能是包装容器）；无法处理时返回原视图。
      */
     public static View glass(View v) { return glass(v, GLASS_BLUR_DP); }
 
@@ -1619,28 +871,15 @@ public final class SoftUi {
         float cornerPx = Math.max(0f, shape.getCornerRadius());
         float cornerDp = density > 0f ? cornerPx / density : 0f;
         float radiusDp = blurDp > 0f ? blurDp : GLASS_BLUR_DP;
-        // 带重点色（强调色填充 / 强调色文字）的控件 → 对应颜色的彩色毛玻璃；其余保持中性毛玻璃
-        int tint = glassTint(fill, accent);
+        // 填充本身是强调色 → 对应颜色的彩色毛玻璃；其余（含强调色文字控件）保持中性 / 通透毛玻璃，避免文字与背景同色
+        int tint = glassTint(fill);
         if (v instanceof Card) {
             ((Card) v).enableGlass(radiusDp, tint);
             try { v.setTag(GLASS_TAG, Boolean.TRUE); } catch (Throwable ignored) {}
             return v;
         }
-        if (v instanceof android.widget.FrameLayout
-                && v.getPaddingLeft() == 0 && v.getPaddingTop() == 0
-                && v.getPaddingRight() == 0 && v.getPaddingBottom() == 0) {
-            android.view.ViewGroup vg = (android.view.ViewGroup) v;
-            v.setBackground(null);
-            StaticGlass g = new StaticGlass(c, radiusDp, tint, cornerDp);
-            vg.addView(g, 0, new android.widget.FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT));
-            try { v.setTag(GLASS_TAG, Boolean.TRUE); } catch (Throwable ignored) {}
-            g.start();
-            return v;
-        }
-        // 其它控件（含 LinearLayout 容器）：包一层毛玻璃容器，原控件背景置空
-        android.widget.FrameLayout box = new android.widget.FrameLayout(c);
+        // 其余控件（含 FrameLayout / LinearLayout 容器）：包一层 GlassBox 毛玻璃容器
+        GlassBox box = new GlassBox(c);
         final android.view.ViewParent vp = v.getParent();
         final ViewGroup parent = vp instanceof ViewGroup ? (ViewGroup) vp : null;
         ViewGroup.LayoutParams oldLp = v.getLayoutParams();
@@ -1717,10 +956,29 @@ public final class SoftUi {
         }
         return 0;
     }
-    /** 毛玻璃着色：带重点色的控件用 GLASS_ACCENT_ALPHA 做对应颜色的彩色毛玻璃，其余沿用填充色 + GLASS_FILL_ALPHA。 */
-    static int glassTint(int fill, int accent) {
-        if (accent != 0) return withAlpha(accent, GLASS_ACCENT_ALPHA);
+    /** 毛玻璃着色：填充本身是重点色 → GLASS_ACCENT_ALPHA 彩色毛玻璃；其余用填充色 + GLASS_FILL_ALPHA（文字用强调色的控件保持中性 / 通透玻璃，避免文字与背景同色分不开）。 */
+    static int glassTint(int fill) {
+        if (isAccentColor(fill)) return withAlpha(fill, GLASS_ACCENT_ALPHA);
         return withAlpha(fill, GLASS_FILL_ALPHA);
+    }
+    /**
+     * 毛玻璃包装容器：FrameLayout 只有在「父测量非 EXACT 且 MATCH_PARENT 子控件多于 1 个」时
+     * 才会重测 MATCH_PARENT 子控件，包一层单独控件时 StaticGlass 会停在 0 尺寸（按钮毛玻璃不可见）。
+     * 这里在 onMeasure 里把 GlassView 子控件按容器最终尺寸显式测一次。
+     */
+    static final class GlassBox extends android.widget.FrameLayout {
+        GlassBox(Context c) { super(c); }
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            super.onMeasure(widthSpec, heightSpec);
+            final int w = getMeasuredWidth(), h = getMeasuredHeight();
+            for (int i = 0; i < getChildCount(); i++) {
+                View ch = getChildAt(i);
+                if (ch instanceof GlassView) {
+                    ch.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+                }
+            }
+        }
     }
     /** 毛玻璃化后保留按压反馈：透明状态图，按下时叠一层按压色（圆角与原控件一致）。 */
     static android.graphics.drawable.Drawable glassPressOverlay(Context c, float cornerDp) {
@@ -1837,66 +1095,6 @@ public final class SoftUi {
         return new ViewGroup.LayoutParams(lp.width, lp.height);
     }
 
-    static final class Backdrop {
-        static android.graphics.Bitmap src;
-
-        static java.lang.ref.WeakReference<View> anchor;
-        static final float[] MAP = new float[3];
-        private Backdrop() {}
-        static void setSource(android.graphics.Bitmap b, View anchorView) {
-            if (src != b) {
-                SoftUi.diag("壁纸登记: " + (b == null ? "null"
-                        : b.getWidth() + "x" + b.getHeight()
-                          + " id=" + Integer.toHexString(System.identityHashCode(b))));
-            }
-            src = b;
-            if (anchorView != null) anchor = new java.lang.ref.WeakReference<>(anchorView);
-        }
-        static boolean ready() {
-            return src != null && !src.isRecycled();
-        }
-        static boolean mapping() {
-            View a = anchor == null ? null : anchor.get();
-            if (a == null || !ready()) return false;
-            int aw = a.getWidth(), ah = a.getHeight();
-            if (aw <= 0 || ah <= 0) return false;
-            int bw = src.getWidth(), bh = src.getHeight();
-            if (bw <= 0 || bh <= 0) return false;
-            float sc = Math.max((float) aw / bw, (float) ah / bh);
-            MAP[0] = sc;
-            MAP[1] = (aw - bw * sc) / 2f;
-            MAP[2] = (ah - bh * sc) / 2f;
-            return true;
-        }
-        static void drawInto(Canvas cv, int relX, int relY, Paint p) {
-            if (!mapping()) return;
-            cv.save();
-            cv.translate(MAP[1] - relX, MAP[2] - relY);
-            cv.scale(MAP[0], MAP[0]);
-            cv.drawBitmap(src, 0, 0, p);
-            cv.restore();
-        }
-    }
-    public static class BackdropView extends View {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        public BackdropView(Context c) {
-            super(c);
-            p.setDither(true);
-        }
-        public void setBitmap(android.graphics.Bitmap b) {
-            Backdrop.setSource(b, this);
-            invalidate();
-        }
-        public android.graphics.Bitmap getBitmap() { return Backdrop.src; }
-        @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
-            super.onSizeChanged(w, h, ow, oh);
-            invalidate();
-        }
-        @Override protected void onDraw(Canvas cv) {
-            if (!Backdrop.ready()) return;
-            Backdrop.drawInto(cv, 0, 0, p);
-        }
-    }
     public static void clearBackdrop() {
         Backdrop.setSource(null, null);
     }
@@ -1904,349 +1102,7 @@ public final class SoftUi {
     public static void GlassSyncUnhook() {
         try { GlassSync.unhookIfDetached(); } catch (Throwable ignored) {}
     }
-    public static abstract class GlassView extends android.widget.FrameLayout {
-        final float radiusDp;
-        final int tint;
-        final float cornerDp;
-        final Painter painter;
-        int relX = Integer.MIN_VALUE, relY = Integer.MIN_VALUE;
-        final Paint srcPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
-        private boolean started;
-        GlassView(Context c, float radiusDp, int tint, float cornerDp) {
-            super(c);
-            this.radiusDp = radiusDp;
-            this.tint = tint;
-            this.cornerDp = cornerDp;
-            srcPaint.setDither(true);
-            setClipToOutline(true);
-            setOutlineProvider(new android.view.ViewOutlineProvider() {
-                @Override public void getOutline(View v, android.graphics.Outline o) {
-                    int w = v.getWidth(), h = v.getHeight();
-                    if (w <= 0 || h <= 0) { o.setEmpty(); return; }
-                    o.setRoundRect(0, 0, w, h,
-                            Math.max(0f, dp(v.getContext(), GlassView.this.cornerDp)));
-                }
-            });
-            painter = new Painter(this);
-            addView(painter, new LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT));
-            if (((tint >>> 24) != 0) || ((GLASS_EDGE >>> 24) != 0)) {
-                View skin = new View(c);
-                skin.setClickable(false);
-                skin.setBackground(new GlassDrawable(c, cornerDp, tint));
-                addView(skin, new LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT));
-            }
-            applyNativeBlur();
-        }
-        private void applyNativeBlur() {
-            if (android.os.Build.VERSION.SDK_INT < 31) {
-                SoftUi.diag("API<31：系统无 RenderEffect，玻璃层降级为不模糊");
-                return;
-            }
-            float px = Math.max(0.1f, dp(getContext(), radiusDp));
-            try {
-                painter.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(
-                        px, px, android.graphics.Shader.TileMode.CLAMP));
-            } catch (Throwable t) {
-                SoftUi.diag("setRenderEffect 失败: " + t);
-            }
-        }
-        public void start() {
-            if (started) return;
-            started = true;
-            SoftUi.diag("玻璃层启动: " + getClass().getSimpleName()
-                    + " r=" + radiusDp + "dp corner=" + cornerDp
-                    + " 原生模糊=" + (android.os.Build.VERSION.SDK_INT >= 31));
-            final Runnable bind = () -> {
-                View sc = scrollSource();
-                GlassSync.register(this);
-                GlassSync.attach(sc != null ? sc : this);
-                cacheLocation();
-                doTick();
-            };
-            if (isAttachedToWindow()) {
-                bind.run();
-            } else {
-                addOnAttachStateChangeListener(new OnAttachStateChangeListener() {
-                    @Override public void onViewAttachedToWindow(View v) { bind.run(); }
-                    @Override public void onViewDetachedFromWindow(View v) { }
-                });
-            }
-            addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> doTick());
-        }
-        View scrollSource() {
-            android.view.ViewParent p = getParent();
-            while (p != null) {
-                if (p instanceof android.widget.ScrollView) return (View) p;
-                p = p.getParent();
-            }
-            return null;
-        }
-        final void cacheLocation() {
-            try {
-                View bd = Backdrop.anchor == null ? null : Backdrop.anchor.get();
-                if (bd == null) return;
-                getLocationInWindow(GlassSync.LOC2);
-                bd.getLocationInWindow(GlassSync.LOC1);
-                relX = GlassSync.LOC2[0] - GlassSync.LOC1[0];
-                relY = GlassSync.LOC2[1] - GlassSync.LOC1[1];
-            } catch (Throwable ignored) {}
-        }
-        final void doTick() {
-            cacheLocation();
-            painter.invalidate();
-        }
-        void onTick() { doTick(); }
 
-        abstract void drawSource(Canvas cv);
-        @SuppressLint("ViewConstructor")
-        static final class Painter extends View {
-            private final GlassView owner;
-            Painter(GlassView owner) {
-                super(owner.getContext());
-                this.owner = owner;
-                setWillNotDraw(false);
-            }
-            @Override protected void onDraw(Canvas cv) { owner.drawSource(cv); }
-        }
-    }
-    @SuppressLint("ViewConstructor")
-    public static class StaticGlass extends GlassView {
-        public StaticGlass(Context c, float radiusDp, int tint, float cornerDp) {
-            super(c, radiusDp, tint, cornerDp);
-        }
-        @Override void drawSource(Canvas cv) {
-            if (relX == Integer.MIN_VALUE) cacheLocation();
-            Backdrop.drawInto(cv, relX, relY, srcPaint);
-        }
-    }
-    @SuppressLint("ViewConstructor")
-    public static class LiveGlass extends GlassView {
-        private static final int SCALE = 4;
-        private final View content;
-        private final int[] locA = new int[2];
-        private final int[] locB = new int[2];
-        private final android.graphics.Rect dst = new android.graphics.Rect();
-        private android.graphics.Bitmap buf;
-        public LiveGlass(Context c, View content, float radiusDp, int tint, float cornerDp) {
-            super(c, radiusDp, tint, cornerDp);
-            this.content = content;
-        }
-        @Override View scrollSource() { return content; }
-        private long lastFingerprint = Long.MIN_VALUE;
-
-        private long contentFingerprint(int w, int h) {
-            long fp = 1125899906842597L;
-            fp = fp * 31 + w;
-            fp = fp * 31 + h;
-            fp = fp * 31 + relX;
-            fp = fp * 31 + relY;
-            if (content != null) {
-                fp = fp * 31 + content.getWidth();
-                fp = fp * 31 + content.getHeight();
-                fp = fp * 31 + content.getScrollX();
-                fp = fp * 31 + content.getScrollY();
-                if (content instanceof android.widget.ScrollView) {
-                    android.widget.ScrollView sv = (android.widget.ScrollView) content;
-                    fp = fp * 31 + sv.getScrollX();
-                    fp = fp * 31 + sv.getScrollY();
-                }
-                content.getLocationInWindow(locA);
-                fp = fp * 31 + locA[0];
-                fp = fp * 31 + locA[1];
-            }
-            return fp;
-        }
-
-        @Override void drawSource(Canvas cv) {
-            int w = getWidth(), h = getHeight();
-            if (w <= 0 || h <= 0) return;
-            if (relX == Integer.MIN_VALUE) cacheLocation();
-            int sw = Math.max(1, w / SCALE), sh = Math.max(1, h / SCALE);
-            boolean sizeChanged = (buf == null || buf.isRecycled()
-                    || buf.getWidth() != sw || buf.getHeight() != sh);
-            if (sizeChanged) {
-                if (buf != null) buf.recycle();
-                buf = android.graphics.Bitmap.createBitmap(
-                        sw, sh, android.graphics.Bitmap.Config.ARGB_8888);
-                lastFingerprint = Long.MIN_VALUE;
-            }
-            long fp = contentFingerprint(w, h);
-            if (fp != lastFingerprint) {
-                buf.eraseColor(CANVAS);
-                Canvas cc = new Canvas(buf);
-                cc.scale(1f / SCALE, 1f / SCALE);
-                if (Backdrop.ready()) Backdrop.drawInto(cc, relX, relY, srcPaint);
-                if (content != null) {
-                    content.getLocationInWindow(locA);
-                    getLocationInWindow(locB);
-                    int tx = locA[0] - locB[0];
-                    int ty = locA[1] - locB[1];
-                    View target = content;
-                    if (content instanceof android.widget.ScrollView) {
-                        android.widget.ScrollView sv = (android.widget.ScrollView) content;
-                        tx -= sv.getScrollX();
-                        ty -= sv.getScrollY();
-                        if (sv.getChildCount() > 0) target = sv.getChildAt(0);
-                    }
-                    cc.save();
-                    cc.translate(tx, ty);
-                    target.draw(cc);
-                    cc.restore();
-                }
-                cc.setBitmap(null);
-                lastFingerprint = fp;
-            }
-            dst.set(0, 0, w, h);
-            cv.drawBitmap(buf, null, dst, srcPaint);
-        }
-    }
-    static final class GlassSync {
-        static final int[] LOC1 = new int[2], LOC2 = new int[2];
-        private static final java.util.ArrayList<java.lang.ref.WeakReference<GlassView>> VIEWS =
-                new java.util.ArrayList<>();
-        private static final java.util.WeakHashMap<View, Boolean> WATCHED =
-                new java.util.WeakHashMap<>();
-        private static android.view.ViewTreeObserver hookedTvo;
-
-        private static java.lang.ref.WeakReference<View> hooked;
-        private static android.view.ViewTreeObserver.OnScrollChangedListener hookListener;
-        private static boolean pending;
-        private static long pendingAt;
-        private static int ticks;
-        private GlassSync() {}
-        static void register(GlassView v) {
-            prune();
-            for (java.lang.ref.WeakReference<GlassView> r : VIEWS) {
-                if (r.get() == v) return;
-            }
-            VIEWS.add(new java.lang.ref.WeakReference<>(v));
-        }
-        static void attach(final View sc) {
-            if (sc == null) return;
-            hook(sc);
-            if (WATCHED.put(sc, Boolean.TRUE) == null) {
-                sc.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                    @Override public void onViewAttachedToWindow(View v) { hook(v); }
-                    @Override public void onViewDetachedFromWindow(View v) {
-
-                        View cur = hooked == null ? null : hooked.get();
-                        if (cur == v) unhook();
-                    }
-                });
-            }
-        }
-
-        static void unhook() {
-            if (hookedTvo != null && hookListener != null) {
-                try { hookedTvo.removeOnScrollChangedListener(hookListener); } catch (Throwable ignored) {}
-            }
-            hookListener = null;
-            hookedTvo = null;
-            hooked = null;
-            pending = false;
-            ticks = 0;
-        }
-
-        static void unhookIfDetached() {
-            View cur = hooked == null ? null : hooked.get();
-            if (cur == null) return;
-            if (!cur.isAttachedToWindow()) unhook();
-        }
-        private static void hook(final View sc) {
-            android.view.ViewTreeObserver tvo = sc.getViewTreeObserver();
-            View cur = hooked == null ? null : hooked.get();
-            if (cur == sc && hookedTvo == tvo) return;
-            if (hookedTvo != null && hookListener != null) {
-                try { hookedTvo.removeOnScrollChangedListener(hookListener); } catch (Throwable ignored) {}
-            }
-            pending = false;
-            hookListener = null;
-            hooked = new java.lang.ref.WeakReference<>(sc);
-            hookedTvo = tvo;
-            hookListener = () -> {
-                long now = android.os.SystemClock.uptimeMillis();
-                if (pending && now - pendingAt < 96L) return;
-                pending = true;
-                pendingAt = now;
-                sc.post(() -> { pending = false; tick(); });
-            };
-            tvo.addOnScrollChangedListener(hookListener);
-            SoftUi.diag("滚动监听挂载: sv@" + Integer.toHexString(System.identityHashCode(sc))
-                    + " tvo@" + Integer.toHexString(System.identityHashCode(tvo)));
-        }
-        private static void tick() {
-            prune();
-            ticks++;
-            int alive = 0;
-            for (int i = 0; i < VIEWS.size(); i++) {
-                GlassView v = VIEWS.get(i).get();
-                if (v == null || !v.isAttachedToWindow()) continue;
-                if (!v.isShown()) continue;
-                v.onTick();
-                alive++;
-            }
-            if (ticks <= 3 || ticks % 120 == 0) {
-                View h = hooked == null ? null : hooked.get();
-                SoftUi.diag("tick#" + ticks + " 层数=" + alive + " scrollY="
-                            + (h instanceof android.widget.ScrollView
-                                ? ((android.widget.ScrollView) h).getScrollY() : -1));
-            }
-        }
-        static void refresh() {
-            prune();
-            for (int i = 0; i < VIEWS.size(); i++) {
-                GlassView v = VIEWS.get(i).get();
-                if (v == null || !v.isAttachedToWindow()) continue;
-                v.doTick();
-            }
-        }
-        private static void prune() {
-            for (int i = VIEWS.size() - 1; i >= 0; i--) {
-                if (VIEWS.get(i).get() == null) VIEWS.remove(i);
-            }
-        }
-    }
-    static final class GlassDrawable extends android.graphics.drawable.Drawable {
-        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF rr = new RectF();
-        private final float radius;
-        GlassDrawable(Context c, float cornerDp, int tint) {
-            radius = dp(c, cornerDp);
-            fill.setColor(tint);
-            edge.setStyle(Paint.Style.STROKE);
-            edge.setStrokeWidth(Math.max(1f, dp(c, 0.5f)));
-            edge.setColor(GLASS_EDGE);
-        }
-        @Override public void draw(Canvas cv) {
-            android.graphics.Rect b = getBounds();
-            rr.set(b.left, b.top, b.right, b.bottom);
-            cv.drawRoundRect(rr, radius, radius, fill);
-            cv.drawRoundRect(rr, radius, radius, edge);
-        }
-        @Override public void setAlpha(int a) { fill.setAlpha(a); }
-        @Override public void setColorFilter(android.graphics.ColorFilter f) { fill.setColorFilter(f); }
-        @Override @SuppressWarnings("deprecation")
-        public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
-    }
-
-    static final class Effects {
-        static boolean selfBlur(View v, float r) {
-            if (android.os.Build.VERSION.SDK_INT < 31) return false;
-            try {
-                float px = Math.max(0.1f, dp(v.getContext(), r));
-                v.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(
-                        px, px, android.graphics.Shader.TileMode.CLAMP));
-                return true;
-            } catch (Throwable t) {
-                return false;
-            }
-        }
-    }
 
     static void diag(String s) {
         if (s == null) return;
@@ -2398,6 +1254,19 @@ public final class SoftUi {
     /** 弹窗面板入场动画 / 退出中标记（用于可打断）。 */
     private static final int PANEL_ENTER_TAG = "softui_panel_enter".hashCode();
     private static final int PANEL_DISMISS_TAG = "softui_panel_dismiss".hashCode();
+    /** 弹窗按钮标记：用于判断面板是否带「取消 / 确定」按钮（没有则允许点空白处关闭）。 */
+    static final int TAG_DIALOG_BUTTON = 0x7F00B1F2;
+    private static boolean hasDialogButtons(View v) {
+        if (v == null) return false;
+        try { if (v.getTag(TAG_DIALOG_BUTTON) != null) return true; } catch (Throwable ignored) {}
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                if (hasDialogButtons(g.getChildAt(i))) return true;
+            }
+        }
+        return false;
+    }
 
     public interface ConfirmCb {
         void onConfirm();
@@ -2665,6 +1534,10 @@ public final class SoftUi {
             if (builder != null) {
                 builder.build(fhost, ctx, inner, panel, dismiss);
             }
+            // 没有任何「取消 / 确定」按钮的弹窗：点空白处（遮罩）即可关闭
+            if (!hasDialogButtons(inner)) {
+                overlay.setOnClickListener(v -> dismiss.run());
+            }
 
             panel.addView(inner, new android.widget.FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -2821,186 +1694,12 @@ public final class SoftUi {
 
     public interface IntCb { void run(int index); }
 
-    @SuppressLint("ViewConstructor")
-    public static class SegmentedView extends View {
-        private final String[] labels;
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF rect = new RectF();
-        private final android.graphics.RectF thumb = new RectF();
-        private final Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final android.text.TextPaint txp = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
-        private int selected;
-        private float anim;
-        private ValueAnimator animator;
-        private float pressScale = 1f;
-        private ValueAnimator scaleAnimator;
-        private final IntCb cb;
-        public SegmentedView(Context c, String[] labels, int selected, IntCb cb) {
-            super(c);
-            this.labels = labels;
-            this.selected = Math.max(0, Math.min(labels.length - 1, selected));
-            this.anim = this.selected;
-            this.cb = cb;
-            setClickable(true);
-        }
-        /** 立即设置选中项（无动画、不触发回调），用于从数据源刷新界面。 */
-        public void setSelectedImmediate(int idx) {
-            if (idx < 0 || idx >= labels.length) return;
-            if (animator != null) { animator.cancel(); animator = null; }
-            selected = idx;
-            anim = idx;
-            invalidate();
-        }
-        @Override protected void onMeasure(int w, int h) {
-            setMeasuredDimension(getLayoutParams() != null && getLayoutParams().width > 0
-                    ? getLayoutParams().width : dp(getContext(), 192f),
-                    getLayoutParams() != null && getLayoutParams().height > 0
-                            ? getLayoutParams().height : dp(getContext(), 32f));
-        }
-        private void select(int idx, boolean notify) {
-            if (idx < 0 || idx >= labels.length) return;
-            if (idx == selected) return;
-            if (animator != null) animator.cancel();
-            final int target = idx;
-            animator = ValueAnimator.ofFloat(anim, idx);
-            animator.setDuration(220L);
-            animator.setInterpolator(new android.view.animation.DecelerateInterpolator());
-            animator.addUpdateListener(a -> { anim = (Float) a.getAnimatedValue(); invalidate(); });
-            animator.addListener(new android.animation.AnimatorListenerAdapter() {
-                @Override public void onAnimationEnd(android.animation.Animator a) {
-                    anim = target;
-                    invalidate();
-
-                    if (notify && cb != null) cb.run(target);
-                }
-            });
-            animator.start();
-            selected = idx;
-        }
-
-        private void animatePress(boolean down) {
-            final float target = down ? 1.12f : 1.0f;
-            if (scaleAnimator != null) scaleAnimator.cancel();
-            scaleAnimator = ValueAnimator.ofFloat(pressScale, target);
-            scaleAnimator.setDuration(down ? 130L : 180L);
-            scaleAnimator.setInterpolator(down
-                    ? new android.view.animation.DecelerateInterpolator()
-                    : new android.view.animation.OvershootInterpolator(1.6f));
-            scaleAnimator.addUpdateListener(a -> {
-                pressScale = (Float) a.getAnimatedValue();
-                invalidate();
-            });
-            scaleAnimator.start();
-        }
-        @Override public boolean onTouchEvent(android.view.MotionEvent e) {
-            if (!isEnabled()) return false;
-            float segW = getWidth() / (float) labels.length;
-            switch (e.getActionMasked()) {
-                case android.view.MotionEvent.ACTION_DOWN:
-
-                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-                    dragging = true;
-                    downX = e.getX();
-                    moved = false;
-                    animatePress(true);
-
-                    return true;
-                case android.view.MotionEvent.ACTION_MOVE:
-                    if (dragging) {
-                        if (Math.abs(e.getX() - downX) > dp(getContext(), 4f)) moved = true;
-                        if (moved) snapToIndex(e.getX(), segW, false);
-                    }
-                    return true;
-                case android.view.MotionEvent.ACTION_UP:
-                case android.view.MotionEvent.ACTION_CANCEL:
-                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-                    if (dragging) {
-                        dragging = false;
-                        final int idx = indexAt(e.getX(), segW);
-                        commitTo(idx);
-                    }
-                    animatePress(false);
-                    performClick();
-                    return true;
-            }
-            return true;
-        }
-        private boolean dragging = false;
-        private float downX = 0f;
-        private boolean moved = false;
-
-        private void snapToIndex(float x, float segW, boolean notify) {
-            if (animator != null) { animator.cancel(); animator = null; }
-            float t = Math.max(0f, Math.min(labels.length - 1, x / segW));
-            anim = t;
-            invalidate();
-        }
-        private int indexAt(float x, float segW) {
-            return Math.max(0, Math.min(labels.length - 1, (int) (x / segW)));
-        }
-
-        private void commitTo(final int idx) {
-            final int clamped = Math.max(0, Math.min(labels.length - 1, idx));
-            final boolean changed = (clamped != selected);
-            selected = clamped;
-            if (animator != null) animator.cancel();
-            animator = ValueAnimator.ofFloat(anim, selected);
-            animator.setDuration(180L);
-            animator.setInterpolator(new android.view.animation.DecelerateInterpolator());
-            animator.addUpdateListener(a -> { anim = (Float) a.getAnimatedValue(); invalidate(); });
-            animator.addListener(new android.animation.AnimatorListenerAdapter() {
-                @Override public void onAnimationEnd(android.animation.Animator a) {
-                    anim = selected;
-                    invalidate();
-                    if (changed && cb != null) cb.run(selected);
-                }
-            });
-            animator.start();
-        }
-        @Override public boolean performClick() { super.performClick(); return true; }
-        @Override protected void onDraw(Canvas cv) {
-            float w = getWidth(), h = getHeight();
-            float r = h / 2f;
-
-            paint.setColor(DARK ? 0x66000000 : 0x16000000);
-            rect.set(0, 0, w, h);
-            cv.drawRoundRect(rect, r, r, paint);
-
-            float segW = w / labels.length;
-            float pad = dp(getContext(), 2f);
-            float left = pad + segW * anim;
-            thumb.set(left, pad, left + (segW - pad * 2), h - pad);
-
-            if (pressScale != 1f) {
-                float cxT = thumb.centerX(), cyT = thumb.centerY();
-                float hw = thumb.width() / 2f * pressScale;
-                float hh = thumb.height() / 2f * pressScale;
-                thumb.set(cxT - hw, cyT - hh, cxT + hw, cyT + hh);
-            }
-            tp.setColor(DARK ? 0xFF636366 : 0xFFFFFFFF);
-            tp.setShadowLayer(dp(getContext(), 3f), 0f, dp(getContext(), 1f),
-                    DARK ? 0x40000000 : 0x22000000);
-            cv.drawRoundRect(thumb, thumb.height() / 2f, thumb.height() / 2f, tp);
-            tp.clearShadowLayer();
-
-            txp.setTextSize(dp(getContext(), 13.5f));
-            txp.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            txp.setTextAlign(Paint.Align.CENTER);
-            float baseline = h / 2f - (txp.descent() + txp.ascent()) / 2f;
-            for (int i = 0; i < labels.length; i++) {
-                float cx = segW * i + segW / 2f;
-
-                boolean on = Math.abs(anim - i) < 0.5f;
-                txp.setColor(on ? (DARK ? 0xFFFFFFFF : 0xFF000000) : TEXT_SECONDARY);
-                cv.drawText(labels[i], cx, baseline, txp);
-            }
-        }
-    }
     @SuppressLint("ClickableViewAccessibility") // onTouch 只负责按压态（返回 false，点击仍由 View 处理）
     private static TextView dialogButton(Context c, String label, int color,
                                          boolean filled, boolean stretch) {
         TextView t = text(c, label, BODY_SIZE, filled ? 0xFFFFFFFF : color);
         t.setGravity(Gravity.CENTER);
+        try { t.setTag(TAG_DIALOG_BUTTON, Boolean.TRUE); } catch (Throwable ignored) {}
         final float radius = dp(c, 24f);
         int ph = stretch ? dp(c, 8f) : dp(c, 22f), pv = dp(c, 10f);
         t.setPadding(ph, pv, ph, pv);
@@ -3630,7 +2329,7 @@ public final class SoftUi {
         });
         return row;
     }
-    private static String fmt(float v) {
+    static String fmt(float v) {
         if (v == (long) v) return String.valueOf((long) v);
         return String.valueOf(Math.round(v));
     }
@@ -4159,209 +2858,7 @@ public final class SoftUi {
      * 水平跟手滑动过渡；API &lt; 33 走 onBackPressed()。
      * 需在 AndroidManifest 的 application 上设置 android:enableOnBackInvokedCallback="true"。
      */
-    public static class BackActivity extends android.app.Activity {
-        private static final class BackEntry {
-            final OnClick cb;
-            final BackAnim anim;
-            BackEntry(OnClick cb, BackAnim anim) {
-                this.cb = cb;
-                this.anim = anim;
-            }
-        }
-        private final java.util.ArrayList<BackEntry> backStack = new java.util.ArrayList<>();
-        private Object dispatcherCallback;
-        private boolean dispatcherRegistered;
-
-        /** 注册返回回调（后注册者优先），返回句柄用于注销。 */
-        public BackHandle registerBack(final OnClick cb, final BackAnim anim) {
-            final BackEntry entry = new BackEntry(cb, anim);
-            backStack.add(entry);
-            ensureDispatcher();
-            final boolean[] done = {false};
-            return () -> {
-                if (done[0]) return;
-                done[0] = true;
-                backStack.remove(entry);
-                if (backStack.isEmpty()) releaseDispatcher();
-            };
-        }
-        /** 注册返回回调（后注册者优先）。 */
-        public BackHandle registerBack(final OnClick cb) {
-            return registerBack(cb, null);
-        }
-        private BackEntry topEntry() {
-            return backStack.isEmpty() ? null : backStack.get(backStack.size() - 1);
-        }
-        private void ensureDispatcher() {
-            if (dispatcherRegistered || android.os.Build.VERSION.SDK_INT < 33) return;
-            try {
-                android.window.OnBackInvokedDispatcher d =
-                        getWindow().getOnBackInvokedDispatcher();
-                if (d == null) return;
-                if (android.os.Build.VERSION.SDK_INT >= 34) {
-                    final android.window.OnBackAnimationCallback cb =
-                            new android.window.OnBackAnimationCallback() {
-                                @Override public void onBackStarted(android.window.BackEvent e) {
-                                    BackEntry en = topEntry();
-                                    if (en != null && en.anim != null) {
-                                        en.anim.onBackStarted(e.getSwipeEdge());
-                                    }
-                                }
-                                @Override public void onBackProgressed(android.window.BackEvent e) {
-                                    BackEntry en = topEntry();
-                                    if (en != null && en.anim != null) {
-                                        en.anim.onBackProgressed(e.getProgress(), e.getSwipeEdge(), e.getTouchX());
-                                    }
-                                }
-                                @Override public void onBackCancelled() {
-                                    BackEntry en = topEntry();
-                                    if (en != null && en.anim != null) en.anim.onBackCancelled();
-                                }
-                                @Override public void onBackInvoked() { dispatchBack(); }
-                            };
-                    d.registerOnBackInvokedCallback(
-                            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
-                    dispatcherCallback = cb;
-                } else {
-                    final android.window.OnBackInvokedCallback cb =
-                            new android.window.OnBackInvokedCallback() {
-                                @Override public void onBackInvoked() { dispatchBack(); }
-                            };
-                    d.registerOnBackInvokedCallback(
-                            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
-                    dispatcherCallback = cb;
-                }
-                dispatcherRegistered = true;
-            } catch (Throwable t) {
-                reportError("SoftUi", "BackActivity ensureDispatcher failed", t);
-            }
-        }
-        private void releaseDispatcher() {
-            if (!dispatcherRegistered) return;
-            try {
-                if (android.os.Build.VERSION.SDK_INT >= 33) {
-                    Object cbObj = dispatcherCallback;
-                    if (cbObj instanceof android.window.OnBackInvokedCallback) {
-                        android.window.OnBackInvokedDispatcher d =
-                                getWindow().getOnBackInvokedDispatcher();
-                        if (d != null) {
-                            d.unregisterOnBackInvokedCallback(
-                                    (android.window.OnBackInvokedCallback) cbObj);
-                        }
-                    }
-                }
-            } catch (Throwable ignored) {}
-            dispatcherRegistered = false;
-            dispatcherCallback = null;
-        }
-        @SuppressWarnings("deprecation")
-        private void dispatchBack() {
-            BackEntry en = topEntry();
-            if (en != null) {
-                if (en.anim != null) {
-                    en.anim.onBackInvoked(() -> { if (en.cb != null) en.cb.onClick(); });
-                } else if (en.cb != null) {
-                    en.cb.onClick();
-                }
-                return;
-            }
-            super.onBackPressed();
-        }
-        @Override @SuppressWarnings("deprecation")
-        public void onBackPressed() {
-            BackEntry en = topEntry();
-            if (en != null) {
-                if (en.anim != null) {
-                    en.anim.onBackInvoked(() -> { if (en.cb != null) en.cb.onClick(); });
-                } else if (en.cb != null) {
-                    en.cb.onClick();
-                }
-            } else {
-                super.onBackPressed();
-            }
-        }
-        @Override protected void onDestroy() {
-            releaseDispatcher();
-            backStack.clear();
-            super.onDestroy();
-        }
-    }
     /** 顶栏返回按钮（自绘「‹」、带按压态与无障碍文案）。 */
-    @SuppressLint("ViewConstructor")
-    public static class BackButton extends View {
-        private final Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final android.graphics.Path path = new android.graphics.Path();
-        private final OnClick cb;
-        private boolean pressed = false;
-        public BackButton(Context c, String desc, OnClick cb) {
-            super(c);
-            this.cb = cb;
-            setClickable(true);
-            setFocusable(true);
-            setContentDescription(desc == null || desc.length() == 0 ? "返回" : desc);
-        }
-        @Override protected void onMeasure(int w, int h) {
-            setMeasuredDimension(resolveSize(dp(getContext(), 44f), w),
-                    resolveSize(dp(getContext(), 44f), h));
-        }
-        @Override protected void onDraw(Canvas cv) {
-            final float w = getWidth(), h = getHeight();
-            final float cx = w / 2f, cy = h / 2f;
-            if (pressed) {
-                bp.setStyle(Paint.Style.FILL);
-                bp.setColor(PRESS_FILL);
-                cv.drawCircle(cx, cy, dp(getContext(), 18f), bp);
-            }
-            final float arm = dp(getContext(), 8.5f);
-            final float dx = dp(getContext(), 5.5f);
-            bp.setStyle(Paint.Style.STROKE);
-            bp.setStrokeWidth(dp(getContext(), 2.4f));
-            bp.setStrokeCap(Paint.Cap.ROUND);
-            bp.setStrokeJoin(Paint.Join.ROUND);
-            bp.setColor(isEnabled() ? TEXT_PRIMARY : TEXT_SECONDARY);
-            path.reset();
-            path.moveTo(cx + dx / 2f, cy - arm);
-            path.lineTo(cx - dx / 2f, cy);
-            path.lineTo(cx + dx / 2f, cy + arm);
-            cv.drawPath(path, bp);
-        }
-        @Override public boolean onTouchEvent(MotionEvent e) {
-            if (!isEnabled()) return false;
-            switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    pressed = true;
-                    invalidate();
-                    return true;
-                case MotionEvent.ACTION_MOVE: {
-                    boolean in = e.getX() >= 0 && e.getX() <= getWidth()
-                            && e.getY() >= 0 && e.getY() <= getHeight();
-                    if (in != pressed) {
-                        pressed = in;
-                        invalidate();
-                    }
-                    return true;
-                }
-                case MotionEvent.ACTION_UP: {
-                    boolean in = e.getX() >= 0 && e.getX() <= getWidth()
-                            && e.getY() >= 0 && e.getY() <= getHeight();
-                    pressed = false;
-                    invalidate();
-                    if (in) performClick();
-                    return true;
-                }
-                case MotionEvent.ACTION_CANCEL:
-                    pressed = false;
-                    invalidate();
-                    return true;
-            }
-            return true;
-        }
-        @Override public boolean performClick() {
-            super.performClick();
-            if (cb != null) cb.onClick();
-            return true;
-        }
-    }
     /** 顶栏返回按钮（默认无障碍文案「返回」）。 */
     public static BackButton backButton(Context c, OnClick cb) {
         return new BackButton(c, "返回", cb);
@@ -4526,50 +3023,6 @@ public final class SoftUi {
         return null;
     }
     public interface OnTab { void onTab(int index); }
-    @SuppressLint("ViewConstructor")
-    public static class TabBar extends android.widget.FrameLayout {
-        private final TextView[] labels;
-        private final android.widget.FrameLayout inner;
-        private int index;
-        public TabBar(Context c, String[] items, final OnTab cb) {
-            super(c);
-            inner = new android.widget.FrameLayout(c);
-            addView(inner, new LayoutParams(LayoutParams.MATCH_PARENT,
-                    LayoutParams.MATCH_PARENT));
-            LinearLayout row = new LinearLayout(c);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            inner.addView(row, new LayoutParams(LayoutParams.MATCH_PARENT,
-                    LayoutParams.MATCH_PARENT));
-            int n = (items == null) ? 0 : items.length;
-            labels = new TextView[n];
-            for (int i = 0; i < n; i++) {
-                final int idx = i;
-                TextView t = text(c, items[i], TAB_SIZE, TEXT_SECONDARY);
-                t.setGravity(Gravity.CENTER);
-                t.setOnClickListener(v -> {
-                    select(idx);
-                    if (cb != null) cb.onTab(idx);
-                });
-                row.addView(t, new LinearLayout.LayoutParams(0,
-                        LinearLayout.LayoutParams.MATCH_PARENT, 1f));
-                labels[i] = t;
-            }
-            if (n > 0) applySelection();
-        }
-        public void setBottomInset(int px) {
-            inner.setPadding(0, 0, 0, Math.max(0, px));
-        }
-        public void select(int i) {
-            if (labels.length == 0) return;
-            index = Math.max(0, Math.min(labels.length - 1, i));
-            applySelection();
-        }
-        private void applySelection() {
-            for (int i = 0; i < labels.length; i++) {
-                labels[i].setTextColor(i == index ? TAB_SEL : TEXT_SECONDARY);
-            }
-        }
-    }
     public static void attachFooter(View shell, TabBar bar, float heightDp) {
         if (!(shell instanceof android.widget.FrameLayout) || bar == null) return;
         android.widget.FrameLayout fl = (android.widget.FrameLayout) shell;
@@ -4641,7 +3094,7 @@ public final class SoftUi {
     public static void refreshGlass() {
         GlassSync.refresh();
     }
-    private static int blend(int c1, int c2, float t) {
+    static int blend(int c1, int c2, float t) {
         t = Math.max(0f, Math.min(1f, t));
         int a = (int) (Color.alpha(c1) + (Color.alpha(c2) - Color.alpha(c1)) * t);
         int r = (int) (Color.red(c1) + (Color.red(c2) - Color.red(c1)) * t);

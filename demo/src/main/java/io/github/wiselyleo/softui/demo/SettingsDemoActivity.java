@@ -16,6 +16,9 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 
 import io.github.wiselyleo.softui.SoftUi;
+import io.github.wiselyleo.softui.BackActivity;
+import io.github.wiselyleo.softui.BackdropView;
+import io.github.wiselyleo.softui.Card;
 import io.github.wiselyleo.softui.settings.SettingItem;
 import io.github.wiselyleo.softui.settings.SettingsPage;
 import io.github.wiselyleo.softui.settings.SettingsStore;
@@ -33,7 +36,7 @@ import io.github.wiselyleo.softui.settings.UpdateChecker;
  *   <li>更新日志 / 关于对话框、恢复全部默认值</li>
  * </ul>
  */
-public class SettingsDemoActivity extends SoftUi.BackActivity {
+public class SettingsDemoActivity extends BackActivity {
 
     private static final int REQ_PICK_BG = 1001;
     private static final String REPO = "wisely-leo/SoftUi";
@@ -101,7 +104,7 @@ public class SettingsDemoActivity extends SoftUi.BackActivity {
         if (rootView instanceof ViewGroup) {
             Bitmap wall = Wallpapers.current(this);
             if (wall != null) {
-                SoftUi.BackdropView backdrop = new SoftUi.BackdropView(this);
+                BackdropView backdrop = new BackdropView(this);
                 backdrop.setBitmap(wall);
                 ((ViewGroup) rootView).addView(backdrop, 0,
                         new FrameLayout.LayoutParams(
@@ -139,8 +142,8 @@ public class SettingsDemoActivity extends SoftUi.BackActivity {
             // 原仓库 SettingsActivity 的做法：选中背景图后给所有卡片开启既有毛玻璃
             for (int i = 0; i < content.getChildCount(); i++) {
                 View ch = content.getChildAt(i);
-                if (ch instanceof SoftUi.Card) {
-                    ((SoftUi.Card) ch).enableGlass(SoftUi.HEADER_BLUR, SoftUi.GLASS_TINT);
+                if (ch instanceof Card) {
+                    ((Card) ch).enableGlass(SoftUi.HEADER_BLUR, SoftUi.GLASS_TINT);
                 }
             }
             rootView.post(SoftUi::refreshGlass);
@@ -234,11 +237,15 @@ public class SettingsDemoActivity extends SoftUi.BackActivity {
     private void showAbout() {
         String ver = SettingsStore.appVersionName(this);
         SoftUi.infoDialog(rootView, "关于 SoftUi",
-                "SoftUi v" + ver + "\n零依赖单文件 Android UI 组件库\n"
+                "SoftUi v" + ver + "\n零依赖 Android UI 组件库\n"
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "v1.3.10\n"
+    private static final String CHANGELOG = "v1.3.11\n"
+            + "· 修复按钮毛玻璃不可见、次按钮文字与背景同色\n"
+            + "· 无按钮弹窗支持点击空白处关闭\n"
+            + "· 控件拆分为独立文件，便于维护\n"
+            + "v1.3.10\n"
             + "· 按钮彩色毛玻璃更通透，保留按压反馈，文字按钮也可毛玻璃化\n"
             + "· 文本输入框 / 文本域圆角与其它控件对齐\n"
             + "v1.3.9\n"

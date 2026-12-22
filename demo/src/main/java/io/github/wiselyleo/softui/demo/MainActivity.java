@@ -10,10 +10,12 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import io.github.wiselyleo.softui.SoftUi;
+import io.github.wiselyleo.softui.BackActivity;
+import io.github.wiselyleo.softui.BackdropView;
 /**
  * 演示 App 首页：入口列表（组件示例 / 设置页业务层示例）与更换壁纸。
  */
-public class MainActivity extends SoftUi.BackActivity {
+public class MainActivity extends BackActivity {
     private static final int REQ_PICK_WALLPAPER = 42;
     private View page;
     private Bitmap wall;
@@ -48,8 +50,8 @@ public class MainActivity extends SoftUi.BackActivity {
         root.addView(SoftUi.group(this, "说明"));
         root.addView(SoftUi.card(this,
                 SoftUi.infoBlock(this, "SoftUi",
-                        "零依赖单文件 Android UI 组件库；本 Demo 演示全部公开组件"),
-                SoftUi.info(this, "版本", "v1.3.10")));
+                        "零依赖 Android UI 组件库；本 Demo 演示全部公开组件"),
+                SoftUi.info(this, "版本", "v1.3.11")));
         // 全部控件毛玻璃：复用既有 StaticGlass / Card.enableGlass 给所有控件套高斯模糊背景
         DemoPrefs.applyGlass(this, root);
         setContentView(page);
@@ -67,8 +69,8 @@ public class MainActivity extends SoftUi.BackActivity {
         ViewGroup g = (ViewGroup) page;
         for (int i = 0; i < g.getChildCount(); i++) {
             View ch = g.getChildAt(i);
-            if (ch instanceof SoftUi.BackdropView) {
-                ((SoftUi.BackdropView) ch).setBitmap(wall);
+            if (ch instanceof BackdropView) {
+                ((BackdropView) ch).setBitmap(wall);
                 return;
             }
         }

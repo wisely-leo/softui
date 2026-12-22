@@ -1,8 +1,8 @@
 # SoftUi
-从 [ColorOS_Blur_Enhance](https://github.com/wisely-leo/ColorOS_Blur_Enhance) 抽离出来的单文件 Android UI 组件库（Soft 风格设置界面组件），并附带一套通用的设置页业务层。
+从 [ColorOS_Blur_Enhance](https://github.com/wisely-leo/ColorOS_Blur_Enhance) 抽离出来的 Android UI 组件库（Soft 风格设置界面组件），并附带一套通用的设置页业务层。
 **零第三方依赖**（运行期只用 Android SDK；单元测试用 JUnit 4），可直接拷贝或作为子模块被其他项目引用。
 ## 特性
-- 单文件：`io.github.wiselyleo.softui.SoftUi`（约 4600 行，核心 UI 不拆包）
+- 按控件分文件：`SoftUi.java` 为库入口（工厂方法 / 主题 token / 对话框 / 页面壳），各控件是同包顶级类（`Switch.java` / `Slider.java` / `Card.java` / `GlassView.java` …），便于单独维护
 - 可选设置页业务层（`io.github.wiselyleo.softui.settings`）：声明式 `SettingItem` + 持久化 `SettingsStore` + 渲染器 `SettingsPage`，键名/默认值/分组/依赖全由调用方声明，不绑定任何具体 App
 - 自绘开关 `Switch`、滑块 `Slider`、色相滑块 `ColorSlider`、分段选择 `SegmentedView`
 - 卡片 `Card`、设置行 `Row`、分组标题 `group`、标签栏 `TabBar`
@@ -31,7 +31,26 @@ SoftUi/
 ├── consumer-rules.pro
 ├── src/main/AndroidManifest.xml
 ├── src/main/java/io/github/wiselyleo/softui/
-│   ├── SoftUi.java        # 组件库本体（单文件）
+│   ├── SoftUi.java        # 库入口（工厂方法 / 主题 token / 对话框 / 页面壳）
+│   ├── Switch.java        # 自绘开关
+│   ├── Slider.java        # 滑块
+│   ├── ColorSlider.java   # 色相滑块
+│   ├── SegmentedView.java # 分段选择
+│   ├── ProgressView.java  # 进度条
+│   ├── LoadingView.java   # 加载指示（旋转圆弧）
+│   ├── Card.java          # 卡片（支持 enableGlass）
+│   ├── Row.java           # 设置行
+│   ├── TabBar.java        # 标签栏
+│   ├── BackButton.java    # 顶栏返回按钮
+│   ├── BackActivity.java  # 返回回调栈 Activity
+│   ├── Backdrop.java      # 壁纸采样源
+│   ├── BackdropView.java  # 壁纸底图
+│   ├── GlassView.java     # 毛玻璃基类
+│   ├── StaticGlass.java   # 静态毛玻璃
+│   ├── LiveGlass.java     # 动态毛玻璃
+│   ├── GlassDrawable.java # 毛玻璃着色 / 描边
+│   ├── GlassSync.java     # 玻璃位图同步
+│   ├── Effects.java       # RenderEffect 模糊工具
 │   ├── package-info.java
 │   └── settings/          # 可选：通用设置页业务层
 │       ├── SettingItem.java    # 设置项声明（开关/滑块/分段/文本/动作）
@@ -64,7 +83,7 @@ SoftUi/
 
 ### 方式一：直接拷贝（最简，推荐）
 
-把 `src/main/java/io/github/wiselyleo/softui/SoftUi.java` 拷进你工程的相同包路径即可。零依赖，不用改 Gradle。
+把 `src/main/java/io/github/wiselyleo/softui/` 整个目录（含 `settings/`）拷进你工程的相同包路径即可。零依赖，不用改 Gradle。
 
 ### 方式二：git submodule + sourceSets
 

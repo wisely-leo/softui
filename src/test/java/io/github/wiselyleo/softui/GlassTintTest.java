@@ -35,8 +35,8 @@ public class GlassTintTest {
         assertTrue(SoftUi.isAccentColor(0x33007AFF));  // 20% 以上开始算
     }
 
-    @Test public void accentTintKeepsHueAndIsTranslucent() {
-        int tint = SoftUi.glassTint(0xFFFFFFFF, 0xFF007AFF);
+    @Test public void accentFillTintKeepsHueAndIsTranslucent() {
+        int tint = SoftUi.glassTint(0xFF007AFF);
         assertEquals(0x007AFF, tint & 0x00FFFFFF);      // 色相来自重点色
         int accentA = tint >>> 24;
         int expect = (int) (255 * SoftUi.GLASS_ACCENT_ALPHA + 0.5f);
@@ -45,9 +45,9 @@ public class GlassTintTest {
     }
 
     @Test public void neutralTintUsesFillColor() {
-        int white = SoftUi.glassTint(0xFFFFFFFF, 0);
+        int white = SoftUi.glassTint(0xFFFFFFFF);
         assertEquals(0xFFFFFF, white & 0x00FFFFFF);
-        int subtle = SoftUi.glassTint(0x14000000, 0);
+        int subtle = SoftUi.glassTint(0x14000000);
         assertEquals(0, subtle & 0x00FFFFFF);
         assertTrue((subtle >>> 24) > 0);
     }
@@ -56,7 +56,7 @@ public class GlassTintTest {
         float old = SoftUi.GLASS_ACCENT_ALPHA;
         try {
             SoftUi.GLASS_ACCENT_ALPHA = 0.5f;
-            int half = SoftUi.glassTint(0xFFFFFFFF, 0xFF007AFF);
+            int half = SoftUi.glassTint(0xFF007AFF);
             assertEquals(128, half >>> 24);
         } finally {
             SoftUi.GLASS_ACCENT_ALPHA = old;

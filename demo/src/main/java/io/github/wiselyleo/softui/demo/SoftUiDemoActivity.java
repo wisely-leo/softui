@@ -12,11 +12,15 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import io.github.wiselyleo.softui.SoftUi;
+import io.github.wiselyleo.softui.BackActivity;
+import io.github.wiselyleo.softui.LoadingView;
+import io.github.wiselyleo.softui.ProgressView;
+import io.github.wiselyleo.softui.Row;
 
 /**
  * 组件示例：展示 SoftUi 的常用组件与预测返回支持。
  */
-public class SoftUiDemoActivity extends SoftUi.BackActivity {
+public class SoftUiDemoActivity extends BackActivity {
     private View page;
 
     @Override
@@ -75,10 +79,10 @@ public class SoftUiDemoActivity extends SoftUi.BackActivity {
         progressRow.setOrientation(LinearLayout.HORIZONTAL);
         progressRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
         progressRow.setMinimumHeight(SoftUi.dp(this, SoftUi.ROW_H));
-        SoftUi.ProgressView progress = SoftUi.progress(this, 0.6f);
+        ProgressView progress = SoftUi.progress(this, 0.6f);
         progressRow.addView(progress, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        SoftUi.LoadingView loading = SoftUi.loading(this);
+        LoadingView loading = SoftUi.loading(this);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         llp.leftMargin = SoftUi.dp(this, 14f);
@@ -91,12 +95,12 @@ public class SoftUiDemoActivity extends SoftUi.BackActivity {
         root.addView(SoftUi.card(this,
                 SoftUi.iconRow(this, starPrimary, "带图标的行", "图标 + 标题 + 副标题 + 箭头",
                         () -> SoftUi.toast(this, "点击了图标行")),
-                new SoftUi.Row(this, "未读消息", SoftUi.badge(this, "3"), false)));
+                new Row(this, "未读消息", SoftUi.badge(this, "3"), false)));
 
         // 6) 选择器
         root.addView(SoftUi.group(this, "滚轮选择器"));
         root.addView(SoftUi.card(this,
-                new SoftUi.Row(this, "数量",
+                new Row(this, "数量",
                         SoftUi.numberPicker(this, 1, 10, 3, i -> {}), false)));
 
         // 7) 对话框与提示
