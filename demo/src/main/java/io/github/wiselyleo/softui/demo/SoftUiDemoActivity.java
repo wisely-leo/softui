@@ -24,7 +24,6 @@ public class SoftUiDemoActivity extends SoftUi.BackActivity {
         super.onCreate(savedInstanceState);
         SoftUi.initTheme(this);
         SoftUi.edgeToEdge(this);
-        DemoPrefs.apply(this);   // 全局毛玻璃控件开关（来自首页）
 
         // 页面壳：毛玻璃顶栏 + 返回按钮（壁纸作为毛玻璃背景底图）
         android.graphics.Bitmap wall = Wallpapers.current(this);
@@ -128,6 +127,8 @@ public class SoftUiDemoActivity extends SoftUi.BackActivity {
         root.addView(SoftUi.button(this, "重新加载",
                 SoftUi.BUTTON_SECONDARY, () -> SoftUi.snackbar(page, "已刷新")));
 
+        // 全部控件毛玻璃（来自首页开关）：复用既有 StaticGlass / Card.enableGlass
+        DemoPrefs.applyGlass(this, root);
         setContentView(page);
         SoftUi.slideIn(page);   // 从右侧平滑滑入
     }

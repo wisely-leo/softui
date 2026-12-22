@@ -4,34 +4,67 @@
  */
 package io.github.wiselyleo.softui.demo;
 
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 
 import io.github.wiselyleo.softui.SoftUi;
 import io.github.wiselyleo.softui.settings.SettingItem;
 import io.github.wiselyleo.softui.settings.SettingsPage;
 import io.github.wiselyleo.softui.settings.SettingsStore;
+import io.github.wiselyleo.softui.settings.UpdateChecker;
 
 /**
  * 设置页业务层示例：声明设置项 → 渲染 → 自动持久化。
+ *
+ * <p>设置业务逻辑沿用原 ColorOS_Blur_Enhance 设置页的可用部分：</p>
+ * <ul>
+ *   <li>主题模式（跟随系统 / 浅色 / 深色）落盘到 {@link SettingsStore}，切换时快照交叉淡入并恢复滚动</li>
+ *   <li>背景图：系统文档选择器选图（15MB 上限、持久读权限）存到应用私有目录，
+ *       选好后卡片按原仓库做法调用 {@code Card.enableGlass(HEADER_BLUR, GLASS_TINT)} 套既有毛玻璃</li>
+ *   <li>检查更新：GitHub Releases latest + 版本号比较（{@link UpdateChecker}）</li>
+ *   <li>更新日志 / 关于对话框、恢复全部默认值</li>
+ * </ul>
  */
 public class SettingsDemoActivity extends SoftUi.BackActivity {
+
+    private static final int REQ_PICK_BG = 1001;
+    private static final String REPO = "wisely-leo/SoftUi";
+
     private SettingsStore store;
     private SettingsPage page;
     private View rootView;
+    private boolean firstCreate = true;
+    /** 重建页面时盖在新页面上的旧页面快照（主题 / 背景切换交叉淡出）。 */
+    private Bitmap fadeSnapshot;
+    /** 重建页面后要恢复的滚动位置。 */
+    private int restoreScrollY = -1;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        SoftUi.initTheme(this);
-        SoftUi.edgeToEdge(this);
-        DemoPrefs.apply(this);   // 全局毛玻璃控件开关（来自首页）
-
-        // 1) 持久化：使用应用私有 SharedPreferences；同名 key 自动记忆（无参构造为内存实现）
+        // 1) 持久化：使用应用私有 SharedPreferences（同名 key 自动记忆；无参构造为内存实现）
         store = new SettingsStore(this, "softui_demo_settings");
+        buildUi();
+    }
 
-        // 2) 声明设置项并构建页面
-        page = SettingsPage.builder(this, "示例设置", store)
+    /** 构建（或重建）页面：主题、背景图、卡片毛玻璃都按当前 store / 壁纸重新应用。 */
+    private void buildUi() {
+        // 2) 主题：读取上次选择（跟随系统 / 浅色 / 深色）——原仓库 onCreate 第一步同样是
+        //    SoftUi.initTheme(this, store.getThemeMode())
+        SoftUi.initTheme(this, store.getThemeMode());
+        SoftUi.edgeToEdge(this);
+        getWindow().setBackgroundDrawable(new ColorDrawable(SoftUi.CANVAS));
+
+        // 3) 声明设置项并构建页面
+        SettingsPage.Builder b = SettingsPage.builder(this, "示例设置", store)
                 .back(this::close)    // 顶栏返回按钮
                 .systemBack(false)    // 系统返回由下方手动绑定，统一使用预测返回动画
                 .add(SettingItem.toggle("enable", "启用功能", true).group("通用"))
@@ -43,35 +76,189 @@ public class SettingsDemoActivity extends SoftUi.BackActivity {
                         .group("高级")
                         .dependsOn("enable", true))
                 .add(SettingItem.text("name", "自定义名称", "", "输入名称").group("高级"))
+                .add(SettingItem.segment(SettingsStore.KEY_THEME_MODE, "主题模式",
+                        SettingsStore.THEME_SYSTEM, "跟随系统", "浅色", "深色").group("外观"))
+                .add(SettingItem.action("pick_bg", "选择背景图", this::pickBgImage).group("外观"));
+        if (Wallpapers.has(this)) {
+            b.add(SettingItem.action("clear_bg", "清除背景图", this::clearBgImage).group("外观"));
+        }
+        b.add(SettingItem.action("check_update", "检查更新", this::checkUpdate).group("更新"))
+                .add(SettingItem.action("changelog", "更新日志", this::showChangelog).group("关于"))
+                .add(SettingItem.action("about", "关于 SoftUi", this::showAbout).group("关于"))
                 .add(SettingItem.action("reset", "恢复全部默认值", this::resetAll).group("操作"))
                 .listener(key -> {
                     // 某项设置被修改后立即回调（已写入 store）
-                })
-                .buildPage();
+                    if (SettingsStore.KEY_THEME_MODE.equals(key)) {
+                        // 等分段控件回调结束再重建整页，避免在回调里直接替换页面
+                        if (rootView != null) rootView.post(this::applyThemeMode);
+                        else applyThemeMode();
+                    }
+                });
+        page = b.buildPage();
         rootView = page.root();
-        android.graphics.Bitmap wall = Wallpapers.current(this);
-        if (wall != null && rootView instanceof android.view.ViewGroup) {
-            SoftUi.BackdropView backdrop = new SoftUi.BackdropView(this);
-            backdrop.setBitmap(wall);
-            ((android.view.ViewGroup) rootView).addView(backdrop, 0,
-                    new android.widget.FrameLayout.LayoutParams(
-                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                            android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // 4) 背景图：壁纸作为毛玻璃采样底图（未选壁纸时为内置渐变默认壁纸）
+        if (rootView instanceof ViewGroup) {
+            Bitmap wall = Wallpapers.current(this);
+            if (wall != null) {
+                SoftUi.BackdropView backdrop = new SoftUi.BackdropView(this);
+                backdrop.setBitmap(wall);
+                ((ViewGroup) rootView).addView(backdrop, 0,
+                        new FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT));
+            }
         }
+
+        // 5) 控件毛玻璃：首页开关走 glassAll，自选背景图时卡片按原仓库做法 enableGlass
+        applyGlass();
+
         setContentView(rootView);
         SoftUi.bindBack(rootView, this::finish);
-        SoftUi.slideIn(rootView);   // 从右侧平滑滑入
+        if (firstCreate) {
+            firstCreate = false;
+            SoftUi.slideIn(rootView);   // 从右侧平滑滑入
+        } else if (restoreScrollY > 0) {
+            final int y = restoreScrollY;
+            restoreScrollY = -1;
+            rootView.post(() -> SoftUi.scrollToY(rootView, y));
+        }
+        if (fadeSnapshot != null) {
+            crossFade(fadeSnapshot);
+            fadeSnapshot = null;
+        }
     }
+
+    /** 毛玻璃：首页「全部控件毛玻璃」开关 → 复用 SoftUi.glassAll；有自选背景图时卡片 → 复用 Card.enableGlass。 */
+    private void applyGlass() {
+        if (rootView == null) return;
+        LinearLayout content = SoftUi.contentOf(rootView);
+        if (content == null) return;
+        DemoPrefs.applyGlass(this, content);
+        if (Wallpapers.has(this)) {
+            // 原仓库 SettingsActivity 的做法：选中背景图后给所有卡片开启既有毛玻璃
+            for (int i = 0; i < content.getChildCount(); i++) {
+                View ch = content.getChildAt(i);
+                if (ch instanceof SoftUi.Card) {
+                    ((SoftUi.Card) ch).enableGlass(SoftUi.HEADER_BLUR, SoftUi.GLASS_TINT);
+                }
+            }
+            rootView.post(SoftUi::refreshGlass);
+        }
+    }
+
+    /** 主题模式变化：目标明暗没有实际变化就跳过重建（同原仓库）。 */
+    private void applyThemeMode() {
+        int mode = store.getThemeMode();
+        boolean targetDark = SoftUi.resolveDark(this, mode);
+        if (targetDark == SoftUi.DARK) return;
+        rebuild();
+    }
+
+    /** 按当前 store / 壁纸重建页面：先截图 → 重建 → 淡出遮罩，并恢复滚动位置（原仓库主题切换做法）。 */
+    private void rebuild() {
+        fadeSnapshot = snapshotView(rootView);
+        restoreScrollY = SoftUi.scrollY(rootView);
+        buildUi();
+    }
+
+    /** 把旧页面截图盖在新页面上并淡出（380ms Decelerate，同原仓库主题交叉淡入）。 */
+    private void crossFade(Bitmap snapshot) {
+        if (!(rootView instanceof ViewGroup) || snapshot == null || snapshot.isRecycled()) return;
+        final ViewGroup shell = (ViewGroup) rootView;
+        final ImageView mask = new ImageView(this);
+        mask.setImageBitmap(snapshot);
+        mask.setScaleType(ImageView.ScaleType.FIT_XY);
+        mask.setAlpha(1f);
+        shell.addView(mask, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        mask.animate().alpha(0f).setDuration(380)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                .withEndAction(() -> shell.removeView(mask))
+                .start();
+    }
+
+    /** 把当前页面画到一张 Bitmap（主题 / 背景切换做交叉淡出用）；失败返回 null。 */
+    private Bitmap snapshotView(View v) {
+        try {
+            if (v == null || v.getWidth() <= 0 || v.getHeight() <= 0) return null;
+            Bitmap bmp = Bitmap.createBitmap(v.getWidth(), v.getHeight(),
+                    Bitmap.Config.ARGB_8888);
+            Canvas cv = new Canvas(bmp);
+            v.draw(cv);
+            return bmp;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    // ---- 背景图：沿用原仓库（系统文档选择器 + 15MB 上限 + 持久读权限 + 应用私有目录） ----
+
+    private void pickBgImage() {
+        try {
+            startActivityForResult(Wallpapers.pickIntent(), REQ_PICK_BG);
+        } catch (Throwable t) {
+            SoftUi.toast(this, "没有可用的相册应用");
+        }
+    }
+
+    private void clearBgImage() {
+        Wallpapers.clear(this);
+        SoftUi.toast(this, "已清除背景图");
+        rebuild();
+    }
+
+    @Override
+    @android.annotation.SuppressLint("ThreadConstraint")
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_PICK_BG || res != RESULT_OK
+                || data == null || data.getData() == null) return;
+        if (!Wallpapers.importUri(this, data.getData())) return;
+        SoftUi.toast(this, "背景图已更换");
+        rebuild();
+    }
+
+    // ---- 检查更新 / 更新日志 / 关于 ----
+
+    private void checkUpdate() {
+        final String local = SettingsStore.appVersionName(this);
+        SoftUi.toast(this, "正在检查更新…");
+        UpdateChecker.check(REPO, local, (hasUpdate, msg) -> SoftUi.snackbar(rootView, msg));
+    }
+
+    private void showChangelog() {
+        SoftUi.infoDialog(rootView, "更新日志", CHANGELOG, "好");
+    }
+
+    private void showAbout() {
+        String ver = SettingsStore.appVersionName(this);
+        SoftUi.infoDialog(rootView, "关于 SoftUi",
+                "SoftUi v" + ver + "\n零依赖单文件 Android UI 组件库\n"
+                        + "https://github.com/" + REPO, "好");
+    }
+
+    private static final String CHANGELOG = "v1.3.8\n"
+            + "· 控件毛玻璃复用既有 StaticGlass / Card.enableGlass\n"
+            + "· 新增 glass() / glassAll()\n"
+            + "v1.3.7\n"
+            + "· 景深压暗回归 + 动画可打断 + 更换壁纸\n";
+
     /** 顶栏返回按钮：向右滑出（与预测返回方向一致）后关闭页面。 */
     private void close() {
         if (rootView == null) { finish(); return; }
         SoftUi.slideOut(rootView, this::finish);
     }
 
-    /** 恢复已注册设置项的默认值，并把界面同步回最新状态。 */
+    /** 恢复已注册设置项的默认值（含主题模式），并把界面同步回最新状态。 */
     private void resetAll() {
         store.resetAll();
-        page.refresh();
+        boolean targetDark = SoftUi.resolveDark(this, store.getThemeMode());
+        if (targetDark != SoftUi.DARK) {
+            rebuild();
+        } else if (page != null) {
+            page.refresh();
+        }
         SoftUi.toast(this, "已恢复默认值");
     }
 }

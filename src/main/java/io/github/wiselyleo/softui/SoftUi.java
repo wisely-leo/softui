@@ -103,14 +103,10 @@ public final class SoftUi {
     public static float BLUR_RADIUS   = 30f;
     public static int   GLASS_TINT    = 0x33FFFFFF;
     public static int   GLASS_EDGE    = 0x33FFFFFF;
-    /** 控件毛玻璃默认模糊半径（dp）。 */
-    public static float GLASS_BLUR_DP = 18f;
-    /** 控件毛玻璃保留原背景色的不透明度系数（0-1），其余露出模糊底图。 */
+    /** 控件毛玻璃默认模糊半径（dp，同顶栏 HEADER_BLUR）。 */
+    public static float GLASS_BLUR_DP = 30f;
+    /** 控件毛玻璃保留原背景色的不透明度系数（0-1）。 */
     public static float GLASS_FILL_ALPHA = 0.62f;
-    /** 全局开关：为 true 时 {@link #scrollingScreen} 创建的页面会在布局完成后自动给所有控件加毛玻璃背景。 */
-    public static boolean GLASS_CONTROLS = false;
-    /** 设置全局控件毛玻璃开关（影响之后创建的 rollingScreen 页面）。 */
-    public static void setGlassControls(boolean on) { GLASS_CONTROLS = on; }
     public static float HEADER_BLUR   = 30f;
     public static float HEADER_H      = 76f;
     public static float HEADER_GAP    = 12f;
@@ -1594,95 +1590,98 @@ public final class SoftUi {
     public static void blurBehind(View target, View sample) {
         blurBehind(target, sample, BLUR_RADIUS, true);
     }
-    // ==== 控件毛玻璃（v1.3.8）：任意控件都能铺高斯模糊背景 ====
+    // ==== 控件毛玻璃（v1.3.8）：直接复用既有 StaticGlass / Card.enableGlass 的毛玻璃逻辑 ====
     static final int GLASS_TAG = 0x7F00B1F1;
 
-    /** 给任意控件加毛玻璃背景：对齐原背景圆角，铺高斯模糊底图，原背景半透明覆盖 + 玻璃描边。 */
-    public static boolean glass(View v) { return glass(v, GLASS_BLUR_DP); }
+    /**
+     * 给控件开启毛玻璃背景（复用 StaticGlass：采样壁纸 + RenderEffect 模糊 + GlassDrawable 着色/描边）。
+     * ViewGroup 控件（Card 用 enableGlass，FrameLayout 就地插 StaticGlass）；其余控件（按钮/输入框/角标…）
+     * 包一层毛玻璃容器。返回代表该控件的视图（可能是包装容器）；无法处理时返回原视图。
+     */
+    public static View glass(View v) { return glass(v, GLASS_BLUR_DP); }
 
-    /** 给任意控件加毛玻璃背景（指定模糊半径 dp）。 */
-    public static boolean glass(View v, float blurDp) { return glass(v, blurDp, Integer.MIN_VALUE); }
-
-    /** 给任意控件加毛玻璃背景；tintColor 非 Integer.MIN_VALUE 时用它替代原背景填充色。 */
-    public static boolean glass(View v, float blurDp, int tintColor) {
-        if (v == null) return false;
-        if (v instanceof BackdropView || v instanceof GlassView) return false;
-        try { if (v.getTag(GLASS_TAG) != null) return false; } catch (Throwable ignored) {}
-        if (!Backdrop.ready()) return false;
+    /** 给控件开启毛玻璃背景（指定模糊半径 dp）。 */
+    public static View glass(View v, float blurDp) {
+        if (v == null) return null;
+        if (v instanceof GlassView || v instanceof BackdropView) return v;
+        try { if (v.getTag(GLASS_TAG) != null) return v; } catch (Throwable ignored) {}
+        if (!Backdrop.ready()) return v;
         final Context c = v.getContext();
-        final android.graphics.drawable.Drawable bg = v.getBackground();
-        boolean forceTint = tintColor != Integer.MIN_VALUE;
-        if (bg == null && !forceTint) { tintColor = GLASS_TINT; forceTint = true; }
-        float cornerPx;
-        android.graphics.drawable.Drawable content = null;
-        if (forceTint) {
-            android.graphics.drawable.GradientDrawable shape = baseShape(bg);
-            cornerPx = (shape != null && shape.getCornerRadius() > 0f)
-                    ? shape.getCornerRadius() : dp(c, RADIUS);
-        } else {
-            android.graphics.drawable.GradientDrawable shape = baseShape(bg);
-            if (shape == null) return false;
-            if ((shapeFill(shape) >>> 24) == 0) return false;
-            cornerPx = Math.max(0f, shape.getCornerRadius());
-            content = bg;
+        android.graphics.drawable.Drawable bg = v.getBackground();
+        android.graphics.drawable.GradientDrawable shape = baseShape(bg);
+        if (shape == null) return v;
+        int fill = shapeFill(shape);
+        if ((fill >>> 24) == 0) return v;
+        float density = c.getResources().getDisplayMetrics().density;
+        float cornerPx = Math.max(0f, shape.getCornerRadius());
+        float cornerDp = density > 0f ? cornerPx / density : 0f;
+        float radiusDp = blurDp > 0f ? blurDp : GLASS_BLUR_DP;
+        int tint = withAlpha(fill, GLASS_FILL_ALPHA);
+        if (v instanceof Card) {
+            ((Card) v).enableGlass(radiusDp, tint);
+            try { v.setTag(GLASS_TAG, Boolean.TRUE); } catch (Throwable ignored) {}
+            return v;
         }
-        float blurPx = dp(c, blurDp <= 0f ? GLASS_BLUR_DP : blurDp);
-        if (blurPx < 1f) blurPx = 1f;
-        GlassSurface gs = new GlassSurface(v, content, blurPx, forceTint ? tintColor : 0, cornerPx);
-        try { v.setTag(GLASS_TAG, gs); } catch (Throwable ignored) {}
-        v.setBackground(gs);
-        View sc = scrollParentOf(v);
-        if (sc != null) GlassSync.attach(sc);
-        GlassSync.registerHost(v);
-        SoftUi.diag("毛玻璃控件: " + v.getClass().getSimpleName()
-                + " corner=" + Math.round(cornerPx) + "px blur=" + Math.round(blurPx) + "px");
-        return true;
+        if (v instanceof android.widget.FrameLayout
+                && v.getPaddingLeft() == 0 && v.getPaddingTop() == 0
+                && v.getPaddingRight() == 0 && v.getPaddingBottom() == 0) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) v;
+            v.setBackground(null);
+            StaticGlass g = new StaticGlass(c, radiusDp, tint, cornerDp);
+            vg.addView(g, 0, new android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+            try { v.setTag(GLASS_TAG, Boolean.TRUE); } catch (Throwable ignored) {}
+            g.start();
+            return v;
+        }
+        // 其它控件（含 LinearLayout 容器）：包一层毛玻璃容器，原控件背景置空
+        android.widget.FrameLayout box = new android.widget.FrameLayout(c);
+        final android.view.ViewParent vp = v.getParent();
+        final ViewGroup parent = vp instanceof ViewGroup ? (ViewGroup) vp : null;
+        ViewGroup.LayoutParams oldLp = v.getLayoutParams();
+        int index = parent != null ? parent.indexOfChild(v) : -1;
+        if (parent != null) parent.removeView(v);
+        StaticGlass g = new StaticGlass(c, radiusDp, tint, cornerDp);
+        box.addView(g, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        v.setBackground(null);
+        int iw = (oldLp == null || oldLp.width == 0
+                || oldLp.width == ViewGroup.LayoutParams.MATCH_PARENT)
+                ? ViewGroup.LayoutParams.MATCH_PARENT : oldLp.width;
+        int ih = oldLp == null
+                ? ViewGroup.LayoutParams.WRAP_CONTENT
+                : (oldLp.height == 0 ? ViewGroup.LayoutParams.MATCH_PARENT : oldLp.height);
+        box.addView(v, new android.widget.FrameLayout.LayoutParams(iw, ih));
+        try { box.setTag(GLASS_TAG, Boolean.TRUE); } catch (Throwable ignored) {}
+        g.start();
+        if (parent != null) {
+            box.setLayoutParams(copyLp(oldLp));
+            parent.addView(box, index);
+        }
+        return box;
     }
 
-    /** 递归给 root 下所有带圆角实心背景的控件加毛玻璃背景；返回处理的控件数。 */
+    /** 递归给 root 下所有带圆角实心背景的控件开启毛玻璃（复用 glass()）；返回处理数量。 */
     public static int glassAll(View root) { return glassAll(root, GLASS_BLUR_DP); }
 
-    /** 递归给 root 下所有带圆角实心背景的控件加毛玻璃背景（指定模糊半径 dp）；返回处理的控件数。 */
+    /** 递归给 root 下所有带圆角实心背景的控件开启毛玻璃（指定模糊半径 dp）；返回处理数量。 */
     public static int glassAll(View root, float blurDp) {
         if (root == null) return 0;
+        if (!(root instanceof ViewGroup)) return glass(root, blurDp) != root ? 1 : 0;
+        final ViewGroup g = (ViewGroup) root;
         int n = 0;
-        if (hasGlassableBg(root) && glass(root, blurDp)) n++;
-        if (root instanceof android.view.ViewGroup) {
-            android.view.ViewGroup g = (android.view.ViewGroup) root;
-            for (int i = 0; i < g.getChildCount(); i++) {
-                n += glassAll(g.getChildAt(i), blurDp);
-            }
-        }
-        return n;
-    }
-
-    /** 恢复毛玻璃处理前的背景。 */
-    public static void unglass(View v) {
-        if (v == null) return;
-        Object t = null;
-        try { t = v.getTag(GLASS_TAG); } catch (Throwable ignored) {}
-        if (!(t instanceof GlassSurface)) return;
-        GlassSurface gs = (GlassSurface) t;
-        try { v.setTag(GLASS_TAG, null); } catch (Throwable ignored) {}
-        if (gs.content != null) {
-            gs.content.setAlpha(gs.origAlpha);
-            v.setBackground(gs.content);
-        } else {
-            v.setBackground(null);
-        }
-    }
-
-    /** 递归撤销毛玻璃背景；返回恢复的控件数。 */
-    public static int unglassAll(View root) {
-        if (root == null) return 0;
-        int n = 0;
-        Object tag = null;
-        try { tag = root.getTag(GLASS_TAG); } catch (Throwable ignored) {}
-        if (tag instanceof GlassSurface) { unglass(root); n++; }
-        if (root instanceof android.view.ViewGroup) {
-            android.view.ViewGroup g = (android.view.ViewGroup) root;
-            for (int i = 0; i < g.getChildCount(); i++) {
-                n += unglassAll(g.getChildAt(i));
+        if (hasGlassableBg(g) && glass(g, blurDp) == g) n++;
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View ch = g.getChildAt(i);
+            if (ch == null) continue;
+            if (ch instanceof GlassView || ch instanceof BackdropView) continue;
+            if (ch instanceof ViewGroup) {
+                n += glassAll(ch, blurDp);
+            } else if (hasGlassableBg(ch)) {
+                View out = glass(ch, blurDp);
+                if (out != ch) n++;
             }
         }
         return n;
@@ -1692,6 +1691,7 @@ public final class SoftUi {
         if (v == null) return false;
         if (v instanceof BackdropView || v instanceof GlassView) return false;
         try { if (v.getTag(TAG_PRESS_FEEDBACK) != null) return false; } catch (Throwable ignored) {}
+        try { if (v.getTag(GLASS_TAG) != null) return false; } catch (Throwable ignored) {}
         android.graphics.drawable.Drawable bg = v.getBackground();
         if (!(bg instanceof android.graphics.drawable.GradientDrawable)
                 && !(bg instanceof android.graphics.drawable.StateListDrawable)) return false;
@@ -1726,7 +1726,6 @@ public final class SoftUi {
                     }
                     if (fallback != null) return fallback;
                 }
-                // API 26-28 无 getStateCount：退而取当前状态对应的 drawable
                 android.graphics.drawable.Drawable cur = sl.getCurrent();
                 if (cur != null && cur != sl) return baseShape(cur);
             }
@@ -1745,270 +1744,49 @@ public final class SoftUi {
         return 0;
     }
 
-    static View scrollParentOf(View v) {
-        android.view.ViewParent p = v == null ? null : v.getParent();
-        while (p != null) {
-            if (p instanceof android.widget.ScrollView) return (View) p;
-            p = p.getParent();
-        }
-        return null;
+    static int withAlpha(int color, float factor) {
+        int a = (int) (((color >>> 24) & 0xFF) * factor + 0.5f);
+        if (a < 0) a = 0;
+        if (a > 255) a = 255;
+        return (a << 24) | (color & 0x00FFFFFF);
     }
 
-    /** 毛玻璃控件背景：采样壁纸做高斯模糊，按圆角铺底 + 半透明原背景（或指定着色）+ 玻璃描边。 */
-    static final class GlassSurface extends android.graphics.drawable.Drawable {
-        final View host;
-        final android.graphics.drawable.Drawable content;
-        final int origAlpha;
-        final float cornerPx;
-        final float blurPx;
-        final int tint;
-        private final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint edgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final android.graphics.RectF rr = new android.graphics.RectF();
-        private final android.graphics.RectF er = new android.graphics.RectF();
-        private final int[] locA = new int[2], locB = new int[2];
-        private final android.graphics.Matrix matrix = new android.graphics.Matrix();
-        private final float edgeW;
-        private android.graphics.BitmapShader shader;
-        private android.graphics.Bitmap shaderSrc;
-
-        GlassSurface(View host, android.graphics.drawable.Drawable content,
-                     float blurPx, int tint, float cornerPx) {
-            this.host = host;
-            this.content = content;
-            this.blurPx = blurPx;
-            this.tint = tint;
-            this.cornerPx = cornerPx;
-            this.edgeW = Math.max(1f, dp(host.getContext(), 0.5f));
-            edgePaint.setStyle(Paint.Style.STROKE);
-            edgePaint.setStrokeWidth(edgeW);
-            edgePaint.setColor(GLASS_EDGE);
-            this.origAlpha = content != null ? content.getAlpha() : 0xFF;
-            if (content != null) {
-                content.setCallback(new android.graphics.drawable.Drawable.Callback() {
-                    @Override public void invalidateDrawable(android.graphics.drawable.Drawable who) {
-                        invalidateSelf();
-                    }
-                    @Override public void scheduleDrawable(android.graphics.drawable.Drawable who,
-                                                           Runnable what, long when) {
-                        scheduleSelf(what, when);
-                    }
-                    @Override public void unscheduleDrawable(android.graphics.drawable.Drawable who,
-                                                             Runnable what) {
-                        unscheduleSelf(what);
-                    }
-                });
-                content.setAlpha((int) (origAlpha * GLASS_FILL_ALPHA));
-            }
+    static ViewGroup.LayoutParams copyLp(ViewGroup.LayoutParams lp) {
+        if (lp == null) return null;
+        if (lp instanceof android.widget.LinearLayout.LayoutParams) {
+            android.widget.LinearLayout.LayoutParams p =
+                    (android.widget.LinearLayout.LayoutParams) lp;
+            android.widget.LinearLayout.LayoutParams c2 =
+                    new android.widget.LinearLayout.LayoutParams(p.width, p.height, p.weight);
+            c2.gravity = p.gravity;
+            c2.leftMargin = p.leftMargin;
+            c2.topMargin = p.topMargin;
+            c2.rightMargin = p.rightMargin;
+            c2.bottomMargin = p.bottomMargin;
+            return c2;
         }
-
-        @Override public void draw(android.graphics.Canvas cv) {
-            android.graphics.Rect b = getBounds();
-            if (b.isEmpty()) return;
-            rr.set(b.left, b.top, b.right, b.bottom);
-            float rad = Math.max(0f, Math.min(cornerPx, Math.min(rr.width(), rr.height()) / 2f));
-            boolean blurred = buildShader();
-            if (!blurred) {
-                if (content != null) {
-                    content.setBounds(b);
-                    content.draw(cv);
-                } else {
-                    fillPaint.setColor(tint);
-                    cv.drawRoundRect(rr, rad, rad, fillPaint);
-                }
-                return;
-            }
-            bmpPaint.setShader(shader);
-            cv.drawRoundRect(rr, rad, rad, bmpPaint);
-            if (content != null) {
-                content.setBounds(b);
-                content.draw(cv);
-            } else if ((tint >>> 24) != 0) {
-                fillPaint.setColor(tint);
-                cv.drawRoundRect(rr, rad, rad, fillPaint);
-            }
-            if ((GLASS_EDGE >>> 24) != 0) {
-                float hw = edgeW / 2f;
-                er.set(b.left + hw, b.top + hw, b.right - hw, b.bottom - hw);
-                if (er.width() > 0 && er.height() > 0) {
-                    float erad = Math.max(0f, rad - hw);
-                    cv.drawRoundRect(er, erad, erad, edgePaint);
-                }
-            }
+        if (lp instanceof android.widget.FrameLayout.LayoutParams) {
+            android.widget.FrameLayout.LayoutParams p =
+                    (android.widget.FrameLayout.LayoutParams) lp;
+            android.widget.FrameLayout.LayoutParams c2 =
+                    new android.widget.FrameLayout.LayoutParams(p.width, p.height, p.gravity);
+            c2.leftMargin = p.leftMargin;
+            c2.topMargin = p.topMargin;
+            c2.rightMargin = p.rightMargin;
+            c2.bottomMargin = p.bottomMargin;
+            return c2;
         }
-
-        private boolean buildShader() {
-            android.graphics.Bitmap src = Backdrop.src;
-            if (src == null || src.isRecycled()) return false;
-            if (!Backdrop.mapping()) return false;
-            View anchor = Backdrop.anchor == null ? null : Backdrop.anchor.get();
-            if (anchor == null) return false;
-            android.graphics.Bitmap blur = GlassBlur.get(src, blurPx);
-            if (blur == null || blur.isRecycled()) return false;
-            if (shader == null || shaderSrc != blur) {
-                shader = new android.graphics.BitmapShader(blur,
-                        android.graphics.Shader.TileMode.CLAMP,
-                        android.graphics.Shader.TileMode.CLAMP);
-                shaderSrc = blur;
-            }
-            anchor.getLocationInWindow(locA);
-            host.getLocationInWindow(locB);
-            float relX = locB[0] - locA[0];
-            float relY = locB[1] - locA[1];
-            float mapS = Backdrop.MAP[0];
-            float sx = src.getWidth() / (float) blur.getWidth();
-            float sy = src.getHeight() / (float) blur.getHeight();
-            float kx = 1f / (mapS * sx);
-            float ky = 1f / (mapS * sy);
-            matrix.setScale(kx, ky);
-            matrix.postTranslate((relX - Backdrop.MAP[1]) * kx, (relY - Backdrop.MAP[2]) * ky);
-            shader.setLocalMatrix(matrix);
-            return true;
+        if (lp instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams p = (ViewGroup.MarginLayoutParams) lp;
+            ViewGroup.MarginLayoutParams c2 =
+                    new ViewGroup.MarginLayoutParams(p.width, p.height);
+            c2.leftMargin = p.leftMargin;
+            c2.topMargin = p.topMargin;
+            c2.rightMargin = p.rightMargin;
+            c2.bottomMargin = p.bottomMargin;
+            return c2;
         }
-
-        @Override public void getOutline(android.graphics.Outline o) {
-            android.graphics.Rect b = getBounds();
-            if (b.isEmpty()) { o.setEmpty(); return; }
-            o.setRoundRect(b, Math.max(0f, Math.min(cornerPx, Math.min(b.width(), b.height()) / 2f)));
-        }
-        @Override public boolean isStateful() {
-            return content != null && content.isStateful();
-        }
-        @Override public boolean setState(int[] stateSet) {
-            boolean changed = super.setState(stateSet);
-            if (content != null) changed |= content.setState(stateSet);
-            return changed;
-        }
-        @Override public void jumpToCurrentState() {
-            super.jumpToCurrentState();
-            if (content != null) content.jumpToCurrentState();
-        }
-        @Override public void setAlpha(int a) {}
-        @Override public void setColorFilter(android.graphics.ColorFilter f) {}
-        @Override @SuppressWarnings("deprecation")
-        public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
-    }
-
-    /** 壁纸高斯模糊缓存：1/4 分辨率缩放 + 3 次盒式模糊（近似高斯），所有毛玻璃控件共享同一张。 */
-    static final class GlassBlur {
-        private static final int SCALE = 4;
-        private static int srcId;
-        private static float radiusPx = -1f;
-        private static android.graphics.Bitmap out;
-
-        private GlassBlur() {}
-
-        static synchronized android.graphics.Bitmap get(android.graphics.Bitmap src, float radius) {
-            if (src == null || src.isRecycled()) return null;
-            int id = System.identityHashCode(src);
-            if (out != null && !out.isRecycled() && srcId == id
-                    && Math.abs(radiusPx - radius) < 0.01f) {
-                return out;
-            }
-            long t0 = android.os.SystemClock.uptimeMillis();
-            android.graphics.Bitmap bmp = make(src, radius);
-            if (bmp == null) return null;
-            if (out != null && !out.isRecycled() && out != bmp) out.recycle();
-            out = bmp;
-            srcId = id;
-            radiusPx = radius;
-            SoftUi.diag("毛玻璃底图: " + bmp.getWidth() + "x" + bmp.getHeight()
-                    + " blur=" + Math.round(radius) + "px 耗时"
-                    + (android.os.SystemClock.uptimeMillis() - t0) + "ms");
-            return out;
-        }
-
-        private static android.graphics.Bitmap make(android.graphics.Bitmap src, float radius) {
-            int sw = Math.max(1, src.getWidth() / SCALE);
-            int sh = Math.max(1, src.getHeight() / SCALE);
-            android.graphics.Bitmap small;
-            try {
-                small = android.graphics.Bitmap.createScaledBitmap(src, sw, sh, true);
-            } catch (Throwable t) {
-                return null;
-            }
-            if (small == null) return null;
-            android.graphics.Bitmap bmp = small;
-            if (!bmp.isMutable()) {
-                try {
-                    bmp = bmp.copy(android.graphics.Bitmap.Config.ARGB_8888, true);
-                } catch (Throwable t) {
-                    bmp = null;
-                }
-                if (bmp == null) return null;
-            }
-            int[] px = new int[sw * sh];
-            bmp.getPixels(px, 0, sw, 0, 0, sw, sh);
-            int r = Math.max(1, Math.round(radius / SCALE));
-            int[] line = new int[Math.max(sw, sh)];
-            for (int pass = 0; pass < 3; pass++) {
-                blurRow(px, line, sw, sh, r);
-                blurCol(px, line, sw, sh, r);
-            }
-            bmp.setPixels(px, 0, sw, 0, 0, sw, sh);
-            if (small != src && small != bmp) {
-                try { small.recycle(); } catch (Throwable ignored) {}
-            }
-            return bmp;
-        }
-
-        private static void blurRow(int[] px, int[] line, int w, int h, int r) {
-            int win = r * 2 + 1;
-            for (int y = 0; y < h; y++) {
-                int base = y * w;
-                int sa = 0, sr = 0, sg = 0, sb = 0;
-                for (int k = -r; k <= r; k++) {
-                    int c = px[base + clampIdx(k, w)];
-                    sa += c >>> 24;
-                    sr += (c >> 16) & 0xFF;
-                    sg += (c >> 8) & 0xFF;
-                    sb += c & 0xFF;
-                }
-                for (int x = 0; x < w; x++) {
-                    line[x] = ((sa / win) << 24) | ((sr / win) << 16)
-                            | ((sg / win) << 8) | (sb / win);
-                    int o = px[base + clampIdx(x - r, w)];
-                    int i2 = px[base + clampIdx(x + r + 1, w)];
-                    sa += (i2 >>> 24) - (o >>> 24);
-                    sr += ((i2 >> 16) & 0xFF) - ((o >> 16) & 0xFF);
-                    sg += ((i2 >> 8) & 0xFF) - ((o >> 8) & 0xFF);
-                    sb += (i2 & 0xFF) - (o & 0xFF);
-                }
-                System.arraycopy(line, 0, px, base, w);
-            }
-        }
-
-        private static void blurCol(int[] px, int[] line, int w, int h, int r) {
-            int win = r * 2 + 1;
-            for (int x = 0; x < w; x++) {
-                int sa = 0, sr = 0, sg = 0, sb = 0;
-                for (int k = -r; k <= r; k++) {
-                    int c = px[clampIdx(k, h) * w + x];
-                    sa += c >>> 24;
-                    sr += (c >> 16) & 0xFF;
-                    sg += (c >> 8) & 0xFF;
-                    sb += c & 0xFF;
-                }
-                for (int y = 0; y < h; y++) {
-                    line[y] = ((sa / win) << 24) | ((sr / win) << 16)
-                            | ((sg / win) << 8) | (sb / win);
-                    int o = px[clampIdx(y - r, h) * w + x];
-                    int i2 = px[clampIdx(y + r + 1, h) * w + x];
-                    sa += (i2 >>> 24) - (o >>> 24);
-                    sr += ((i2 >> 16) & 0xFF) - ((o >> 16) & 0xFF);
-                    sg += ((i2 >> 8) & 0xFF) - ((o >> 8) & 0xFF);
-                    sb += (i2 & 0xFF) - (o & 0xFF);
-                }
-                for (int y = 0; y < h; y++) {
-                    px[y * w + x] = line[y];
-                }
-            }
-        }
-
-        private static int clampIdx(int i, int n) {
-            return i < 0 ? 0 : (i >= n ? n - 1 : i);
-        }
+        return new ViewGroup.LayoutParams(lp.width, lp.height);
     }
 
     static final class Backdrop {
@@ -2369,7 +2147,6 @@ public final class SoftUi {
                             + (h instanceof android.widget.ScrollView
                                 ? ((android.widget.ScrollView) h).getScrollY() : -1));
             }
-            invalidateHosts();
         }
         static void refresh() {
             prune();
@@ -2377,28 +2154,6 @@ public final class SoftUi {
                 GlassView v = VIEWS.get(i).get();
                 if (v == null || !v.isAttachedToWindow()) continue;
                 v.doTick();
-            }
-            invalidateHosts();
-        }
-        private static final java.util.ArrayList<java.lang.ref.WeakReference<View>> HOSTS =
-                new java.util.ArrayList<>();
-        static void registerHost(View v) {
-            pruneHosts();
-            for (java.lang.ref.WeakReference<View> r : HOSTS) {
-                if (r.get() == v) return;
-            }
-            HOSTS.add(new java.lang.ref.WeakReference<>(v));
-        }
-        private static void pruneHosts() {
-            for (int i = HOSTS.size() - 1; i >= 0; i--) {
-                if (HOSTS.get(i).get() == null) HOSTS.remove(i);
-            }
-        }
-        private static void invalidateHosts() {
-            pruneHosts();
-            for (int i = 0; i < HOSTS.size(); i++) {
-                View v = HOSTS.get(i).get();
-                if (v != null && v.isAttachedToWindow() && v.isShown()) v.invalidate();
             }
         }
         private static void prune() {
@@ -3452,7 +3207,6 @@ public final class SoftUi {
             final LinearLayout bar = hRow(ctx);
             bar.setTag("softui:snackbar");
             bar.setBackground(roundRect(0xE6242426, 14f, ctx));
-            if (GLASS_CONTROLS) glass(bar);
             int ph = dp(ctx, 16f), pv = dp(ctx, 12f);
             bar.setPadding(ph, pv, ph, pv);
             bar.setClickable(true);
@@ -4699,15 +4453,6 @@ public final class SoftUi {
                         sbh + dp(c, HEADER_H));
         blp.gravity = Gravity.TOP;
         shell.addView(bar, blp);
-        if (GLASS_CONTROLS) {
-            content.getViewTreeObserver().addOnGlobalLayoutListener(
-                    new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
-                        @Override public void onGlobalLayout() {
-                            if (!GLASS_CONTROLS) return;
-                            try { glassAll(content); } catch (Throwable ignored) {}
-                        }
-                    });
-        }
         SoftUi.diag("scrollingScreen 构建: HEADER_H(dp)=" + HEADER_H
                 + " statusBar(px)=" + sbh
                 + " padTop(px)=" + (sbh + dp(c, HEADER_H) + dp(c, HEADER_GAP))

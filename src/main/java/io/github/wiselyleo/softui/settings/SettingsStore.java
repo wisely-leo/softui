@@ -246,6 +246,57 @@ public class SettingsStore {
         for (String key : schema.keySet()) notifyChanged(key);
     }
 
+    // ---- 主题模式（沿用原 ColorOS_Blur_Enhance 设置页：跟随系统 / 浅色 / 深色） ----
+    /** 主题模式：跟随系统（默认）。 */
+    public static final int THEME_SYSTEM = 0;
+    /** 主题模式：浅色。 */
+    public static final int THEME_LIGHT = 1;
+    /** 主题模式：深色。 */
+    public static final int THEME_DARK = 2;
+    /**
+     * 主题模式存储键。可直接配合
+     * {@code SettingItem.segment(SettingsStore.KEY_THEME_MODE, "主题模式", 0, "跟随系统", "浅色", "深色")}
+     * 声明为设置项（序号即模式值，与 {@link io.github.wiselyleo.softui.SoftUi#initTheme} 的 mode 一致）。
+     */
+    public static final String KEY_THEME_MODE = "theme_mode";
+
+    /** 当前主题模式：{@link #THEME_SYSTEM} / {@link #THEME_LIGHT} / {@link #THEME_DARK}。 */
+    public int getThemeMode() {
+        return getInt(KEY_THEME_MODE, THEME_SYSTEM);
+    }
+
+    /** 设置主题模式（非法值回退为跟随系统），并通知变更监听。 */
+    public SettingsStore setThemeMode(int mode) {
+        if (mode != THEME_LIGHT && mode != THEME_DARK) mode = THEME_SYSTEM;
+        setInt(KEY_THEME_MODE, mode);
+        return this;
+    }
+
+    /** 宿主应用版本名（如 "1.3.8"）；读取失败返回 "?"。 */
+    @SuppressWarnings("deprecation")
+    public static String appVersionName(Context context) {
+        if (context == null) return "?";
+        try {
+            android.content.pm.PackageInfo pi = context.getPackageManager()
+                    .getPackageInfo(context.getPackageName(), 0);
+            if (pi.versionName != null && pi.versionName.length() > 0) return pi.versionName;
+        } catch (Throwable ignored) {}
+        return "?";
+    }
+
+    /** 宿主应用版本号（versionCode）；读取失败返回 0。 */
+    @SuppressWarnings("deprecation")
+    public static long appVersionCode(Context context) {
+        if (context == null) return 0L;
+        try {
+            android.content.pm.PackageInfo pi = context.getPackageManager()
+                    .getPackageInfo(context.getPackageName(), 0);
+            if (android.os.Build.VERSION.SDK_INT >= 28) return pi.getLongVersionCode();
+            return pi.versionCode;
+        } catch (Throwable ignored) {}
+        return 0L;
+    }
+
     // ---- 按 SettingItem 的类型化读写 ----
 
     /** 按设置项类型读取当前值；未存储过时返回该项声明的默认值（ACTION 返回 null）。 */

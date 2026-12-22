@@ -1,16 +1,24 @@
 # Changelog
 ## v1.3.8
-所有控件支持高斯模糊（毛玻璃背景）：
-### 控件毛玻璃
-- 新增 `glass(view)` / `glass(view, blurDp)` / `glass(view, blurDp, tintColor)`：任意控件都能铺毛玻璃背景——对齐原背景圆角，铺一层采样壁纸的高斯模糊底图，原背景色按 `GLASS_FILL_ALPHA`（默认 0.62）半透明覆盖 + `GLASS_EDGE` 描边（`getOutline` 跟随圆角，`Card` 的 `clipToOutline` 仍然生效）；无背景的控件用 `tintColor` 或 `GLASS_TINT` 铺一层玻璃
-- 新增 `glassAll(root)` / `glassAll(root, blurDp)` / `unglassAll(root)` / `unglass(view)`：递归给页面里所有带圆角实心背景的控件（卡片、按钮、输入框、文本域、角标…）启用 / 撤销毛玻璃；透明背景与 `pressFeedback` 按压层自动跳过
-- 模糊底图由 `GlassBlur` 统一计算并缓存：壁纸按 1/4 缩放 + 3 次盒式模糊（近似高斯，半径取 `GLASS_BLUR_DP`，默认 18dp），所有毛玻璃控件共享同一张，不依赖 RenderEffect（API 26+ 全版本可用）
-- 滚动时由 `GlassSync` 统一失效重绘，模糊底图与屏幕坐标保持对齐（页面滑动时相对底层壁纸偏移不变，无需重算）
-- 新增全局开关 `setGlassControls(boolean)`（`GLASS_CONTROLS`）：开启后 `scrollingScreen` 创建的页面会在布局完成后自动 `glassAll` 内容区，`snackbar` 也跟随玻璃化
+所有控件支持高斯模糊（复用既有毛玻璃体系）+ 设置业务逻辑补齐：
+### 控件毛玻璃（复用 StaticGlass / Card.enableGlass）
+- 新增 `glass(view)` / `glass(view, blurDp)`：给控件铺毛玻璃背景，直接复用仓库既有 `StaticGlass`（采样壁纸 + RenderEffect 高斯模糊 + `GlassDrawable` 着色/描边），不再另写一套软件模糊
+  - `Card` → 走既有 `Card.enableGlass(radiusDp, tint)`（与原仓库设置页的卡片毛玻璃同一路径）
+  - 无内边距的 `FrameLayout` → 在 index 0 插入 `StaticGlass`
+  - 其它控件（按钮 / 输入框 / 文本域 / 角标…）→ 包一层毛玻璃容器，并沿用原 `LayoutParams`（含 LinearLayout weight / gravity / margin）
+  - 圆角取原背景 `GradientDrawable` 的 cornerRadius（换算 dp），着色取原背景色按 `GLASS_FILL_ALPHA`（默认 0.62）换算
+- 新增 `glassAll(root)` / `glassAll(root, blurDp)`：递归给页面里所有带圆角实心背景的控件开启毛玻璃；透明背景、`pressFeedback` 按压层与已有玻璃层自动跳过，返回处理数量
+- `GLASS_BLUR_DP`（默认 30dp，与 `HEADER_BLUR` 相同）可调
+### 设置业务层（从原仓库 SettingsActivity / SettingsStore 复用）
+- `SettingsStore`：新增主题模式 `THEME_SYSTEM` / `THEME_LIGHT` / `THEME_DARK`、`KEY_THEME_MODE`、`getThemeMode()` / `setThemeMode(int)`（可直接配合 `SettingItem.segment(...)` 声明为设置项）；新增 `appVersionName(Context)` / `appVersionCode(Context)`
+- 新增 `UpdateChecker`：GitHub Releases latest 检查 + 版本号比较（`extractVersionDigits` / `tagToCode` / `isNewer` / `jsonStr` / `parse` / `fetch` / `check`），不引入 JSON 库，回调切回主线程
 ### 演示 App
-- 首页「外观」新增「全部控件毛玻璃」开关（`DemoPrefs` 持久化，开启后重建页面），开启后首页 / 组件示例 / 设置页业务层示例的所有控件都改用高斯模糊背景
-- 未选择壁纸时用内置的柔和渐变默认壁纸（蓝紫 → 橙粉 + 光斑），保证毛玻璃控件随时有底图可采样；「恢复默认壁纸」即回到它
+- 首页「外观」新增「全部控件毛玻璃」开关（`DemoPrefs` 持久化）：开启后首页 / 组件示例 / 设置页在构建完成后调用 `SoftUi.glassAll` 给所有控件套毛玻璃
+- 设置页业务层示例接入原仓库可用的设置业务逻辑：主题模式（跟随系统 / 浅色 / 深色，切换时快照交叉淡入 380ms 并恢复滚动）、背景图（系统文档选择器 + 15MB 上限 + 持久读权限 + 应用私有目录，选中后卡片按原仓库做法 `enableGlass(HEADER_BLUR, GLASS_TINT)` 开启毛玻璃）、检查更新、更新日志 / 关于对话框
+- 首页「更换壁纸」改用 `ACTION_OPEN_DOCUMENT`（无需存储权限）并限制 15MB；未选择壁纸时仍用内置渐变默认壁纸兜底
 - 版本号更新为 1.3.8（versionCode 9）
+### 构建 / 验证
+- 库与 demo 的 Android Lint 均 0 项；单元测试 41 项（新增 `UpdateCheckerTest` 12 项、`SettingsStore` 主题模式 3 项）
 ## v1.3.7
 景深压暗回归 + 动画可打断 + 演示 App 更换壁纸：
 ### 页面过渡

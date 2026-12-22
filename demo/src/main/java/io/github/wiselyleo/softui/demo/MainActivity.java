@@ -22,7 +22,6 @@ public class MainActivity extends SoftUi.BackActivity {
         super.onCreate(savedInstanceState);
         SoftUi.initTheme(this);
         SoftUi.edgeToEdge(this);
-        DemoPrefs.apply(this);   // 读取全局毛玻璃控件开关（上次选择）
         wall = Wallpapers.current(this);
         page = (wall != null)
                 ? SoftUi.scrollingScreen(this, "SoftUi 组件库", wall)
@@ -51,6 +50,8 @@ public class MainActivity extends SoftUi.BackActivity {
                 SoftUi.infoBlock(this, "SoftUi",
                         "零依赖单文件 Android UI 组件库；本 Demo 演示全部公开组件"),
                 SoftUi.info(this, "版本", "v1.3.8")));
+        // 全部控件毛玻璃：复用既有 StaticGlass / Card.enableGlass 给所有控件套高斯模糊背景
+        DemoPrefs.applyGlass(this, root);
         setContentView(page);
     }
     @Override
@@ -86,11 +87,8 @@ public class MainActivity extends SoftUi.BackActivity {
                 });
     }
     private void pickWallpaper() {
-        Intent it = new Intent(Intent.ACTION_GET_CONTENT);
-        it.addCategory(Intent.CATEGORY_OPENABLE);
-        it.setType("image/*");
         try {
-            startActivityForResult(Intent.createChooser(it, "选择壁纸"), REQ_PICK_WALLPAPER);
+            startActivityForResult(Wallpapers.pickIntent(), REQ_PICK_WALLPAPER);
         } catch (Throwable t) {
             SoftUi.toast(this, "没有可用的相册应用");
         }
@@ -100,12 +98,7 @@ public class MainActivity extends SoftUi.BackActivity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != REQ_PICK_WALLPAPER || resultCode != RESULT_OK
                 || data == null || data.getData() == null) return;
-        Bitmap b = Wallpapers.decodeUri(this, data.getData());
-        if (b == null) {
-            SoftUi.toast(this, "图片解码失败");
-            return;
-        }
-        Wallpapers.set(this, b);
+        if (!Wallpapers.importUri(this, data.getData())) return;
         SoftUi.toast(this, "壁纸已更换");
         recreate();
     }

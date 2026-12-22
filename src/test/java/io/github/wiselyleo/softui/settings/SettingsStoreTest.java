@@ -218,4 +218,28 @@ public class SettingsStoreTest {
         assertFalse(store.contains("other"));
         assertEquals(Arrays.asList("t"), keys);
     }
+
+    @Test
+    public void themeModeDefaultsToSystem() {
+        SettingsStore store = new SettingsStore();
+        assertEquals(SettingsStore.THEME_SYSTEM, store.getThemeMode());
+    }
+
+    @Test
+    public void setThemeModePersistsAndNotifies() {
+        SettingsStore store = new SettingsStore();
+        List<String> keys = new ArrayList<>();
+        store.addOnChange(keys::add);
+        store.setThemeMode(SettingsStore.THEME_DARK);
+        assertEquals(SettingsStore.THEME_DARK, store.getThemeMode());
+        assertEquals(Arrays.asList(SettingsStore.KEY_THEME_MODE), keys);
+    }
+
+    @Test
+    public void setThemeModeFallsBackToSystemForInvalidValue() {
+        SettingsStore store = new SettingsStore();
+        store.setThemeMode(SettingsStore.THEME_LIGHT);
+        store.setThemeMode(99);
+        assertEquals(SettingsStore.THEME_SYSTEM, store.getThemeMode());
+    }
 }

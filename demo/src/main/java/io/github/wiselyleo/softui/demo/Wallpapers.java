@@ -5,6 +5,7 @@
 package io.github.wiselyleo.softui.demo;
 
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
@@ -105,6 +106,60 @@ final class Wallpapers {
             try { f.delete(); } catch (Throwable ignored) {}
         }
         if (old != null && !old.isRecycled()) old.recycle();
+    }
+
+    /** 单张壁纸大小上限（沿用原 ColorOS_Blur_Enhance 设置页：15MB）。 */
+    private static final long MAX_BYTES = 15L * 1024L * 1024L;
+
+    /**
+     * 选择背景图的 Intent：系统文档选择器（ACTION_OPEN_DOCUMENT），无需存储权限，
+     * 只读取用户主动选中的那一张图；带持久化读权限标记（沿用原 ColorOS_Blur_Enhance 设置页）。
+     */
+    static Intent pickIntent() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("image/*");
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        return i;
+    }
+
+    /** 从用户选中的 Uri 导入壁纸：限制 15MB、申请持久读权限、按屏幕尺寸降采样解码并保存。 */
+    static boolean importUri(Context c, Uri uri) {
+        if (c == null || uri == null) return false;
+        try {
+            c.getContentResolver().takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Throwable ignored) {}
+        long size = querySize(c, uri);
+        if (size > MAX_BYTES) {
+            io.github.wiselyleo.softui.SoftUi.toast(c, "图片过大（超过 15MB），请换一张", true);
+            return false;
+        }
+        Bitmap b = decodeUri(c, uri);
+        if (b == null) {
+            io.github.wiselyleo.softui.SoftUi.toast(c, "图片解码失败");
+            return false;
+        }
+        set(c, b);
+        return true;
+    }
+
+    /** 查询 Uri 对应文件大小（拿不到返回 -1）。 */
+    private static long querySize(Context c, Uri uri) {
+        android.database.Cursor cur = null;
+        try {
+            cur = c.getContentResolver().query(uri,
+                    new String[]{ android.provider.OpenableColumns.SIZE }, null, null, null);
+            if (cur != null && cur.moveToFirst()) {
+                int idx = cur.getColumnIndex(android.provider.OpenableColumns.SIZE);
+                if (idx >= 0 && !cur.isNull(idx)) return cur.getLong(idx);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            try { if (cur != null) cur.close(); } catch (Throwable ignored) {}
+        }
+        return -1;
     }
 
     private static Bitmap decodeFile(File f) {
