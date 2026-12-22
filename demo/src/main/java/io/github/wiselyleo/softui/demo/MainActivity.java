@@ -15,6 +15,7 @@ import io.github.wiselyleo.softui.SoftUi;
  * 演示 App 首页：入口列表（组件示例 / 设置页业务层示例）。
  */
 public class MainActivity extends SoftUi.BackActivity {
+    private View page;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -22,7 +23,7 @@ public class MainActivity extends SoftUi.BackActivity {
         SoftUi.initTheme(this);
         SoftUi.edgeToEdge(this);
 
-        View page = SoftUi.scrollingScreen(this, "SoftUi 组件库");
+        page = SoftUi.scrollingScreen(this, "SoftUi 组件库");
         LinearLayout root = SoftUi.contentOf(page);
         if (root == null) return;
 
@@ -39,9 +40,16 @@ public class MainActivity extends SoftUi.BackActivity {
         root.addView(SoftUi.card(this,
                 SoftUi.infoBlock(this, "SoftUi",
                         "零依赖单文件 Android UI 组件库；本 Demo 演示全部公开组件"),
-                SoftUi.info(this, "版本", "v1.3.2")));
+                SoftUi.info(this, "版本", "v1.3.3")));
 
         setContentView(page);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // 登记首页为底层页面：二级页面滑入/滑出/预测返回时首页做景深视差（同时复位）
+        SoftUi.setUnderlay(page);
     }
 
     private void openComponents() {

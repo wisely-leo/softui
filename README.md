@@ -7,7 +7,7 @@
 - 自绘开关 `Switch`、滑块 `Slider`、色相滑块 `ColorSlider`、分段选择 `SegmentedView`
 - 卡片 `Card`、设置行 `Row`、分组标题 `group`、标签栏 `TabBar`
 - 顶栏与页面壳：`scrollingScreen(c, title, onBack)` 自带返回按钮，`headerF(..., left)` 支持左侧控件，`backButton` / `BackButton` 自绘返回按钮
-- **预测返回（Predictive Back）**：`bindBack(view, onBack)` / `bindBack(view, anim, onBack)` 绑定系统返回，Android 14+ 支持跟手水平滑动（左边缘 1:1 跟随手指、提交后补完滑出动画再返回，可自定义 `BackAnim`），并提供 `slideIn` / `slideOut` 与之一致的进入/退出对称动画；`SoftUi.BackActivity` 提供返回回调栈（`registerBack`，后注册优先）；`edgeToEdge(Activity)` 提供透明系统栏的 edge-to-edge 布局
+- **预测返回（Predictive Back）**：`bindBack(view, onBack)` / `bindBack(view, anim, onBack)` 绑定系统返回，Android 14+ 支持跟手水平滑动（左边缘 1:1 跟随手指、提交后补完滑出动画再返回，可自定义 `BackAnim`），并提供 `slideIn` / `slideOut` 与之一致的进入/退出对称动画（上层页面缩小 + 下层页面视差的景深效果，底层页面用 `setUnderlay(view)` 登记）；`SoftUi.BackActivity` 提供返回回调栈（`registerBack`，后注册优先）；`edgeToEdge(Activity)` 提供透明系统栏的 edge-to-edge 布局
 - 通用控件：`button`（主/次/文字三种样式，可带图标）、`progress` / `ProgressView`、`divider`、`emptyState`、`textarea`（多行文本域）、`LoadingView` / `loading`（旋转加载指示）、`snackbar`（底部提示条，可带动作按钮）、`badge`（角标）、`iconRow`（图标 + 标题/副标题 + 箭头行）
 - 毛玻璃：`StaticGlass` / `LiveGlass` / `GlassView` / `blur()` / `blurBehind()`（RenderEffect，API 31+ 自动启用，低版本自动降级）
 - 对话框与选择器：`infoDialog` / `confirm` / `showPanel`（玻璃面板）/ `colorPickerDialog` / `singleChoiceDialog` / `multiChoiceDialog` / `datePickerDialog` / `timePickerDialog` / `numberPicker`
@@ -173,7 +173,7 @@ page.refresh();
 > 完整示例见 `demo/src/main/java/io/github/wiselyleo/softui/demo/SettingsDemoActivity.java`。页面只在主线程使用；`dependsOn` 的依赖项会在对应开关变化时自动折叠/展开。
 
 ## 预测返回（Android 14+）
-在 `AndroidManifest.xml` 的 `<application>` 上开启 `android:enableOnBackInvokedCallback="true"`，页面继承 `SoftUi.BackActivity` 并用 `SoftUi.bindBack(view, onBack)` 绑定返回动作即可（`view` detach 时自动注销）；Android 14+ 会随手指做水平滑动过渡（左边缘 1:1 跟手，提交后补完滑出动画再执行回调；demo 的二级页面使用透明窗口主题，滑动时露出上一页），取消时平滑回位，低版本自动走 `onBackPressed`。进入与退出方向对称（从右滑入 → 向右滑出），即“从哪里来回哪里去”；可用 `SoftUi.slideIn(view)` / `SoftUi.slideOut(view, end)` 复用同一套缓动。`SoftUi.edgeToEdge(this)` 可让内容延伸到透明系统栏下，`SettingsPage.Builder.back(...)` 默认也会同步绑定系统返回。
+在 `AndroidManifest.xml` 的 `<application>` 上开启 `android:enableOnBackInvokedCallback="true"`，页面继承 `SoftUi.BackActivity` 并用 `SoftUi.bindBack(view, onBack)` 绑定返回动作即可（`view` detach 时自动注销）；Android 14+ 会随手指做水平滑动过渡（左边缘 1:1 跟手，提交后补完滑出动画再执行回调；demo 的二级页面使用透明窗口主题，滑动时露出上一页），取消时平滑回位，低版本自动走 `onBackPressed`。进入与退出方向对称（从右滑入 → 向右滑出），即“从哪里来回哪里去”；可用 `SoftUi.slideIn(view)` / `SoftUi.slideOut(view, end)` 复用同一套缓动。两层页面同时做景深联动：上层页面缩小（1 → 0.92）并右移，底层页面用 `SoftUi.setUnderlay(view)` 在 onResume 登记后，从缩小（0.94）/ 左偏状态视差复位。`SoftUi.edgeToEdge(this)` 可让内容延伸到透明系统栏下，`SettingsPage.Builder.back(...)` 默认也会同步绑定系统返回。
 ```java
 public class DemoActivity extends SoftUi.BackActivity {
     @Override protected void onCreate(Bundle b) {
@@ -233,7 +233,8 @@ public class DemoActivity extends SoftUi.BackActivity {
 | `datePickerDialog(c, y, m, d, DateCb)` / `timePickerDialog(c, h, m, is24h, TimeCb)` / `numberPicker(c, min, max, value, IntCb)` | 日期 / 时间 / 滚轮数字选择器 |
 | `edgeToEdge(Activity)` | 沉浸式 edge-to-edge（透明系统栏、深浅色系统栏图标自适配） |
 | `bindBack(view, cb)` / `bindBack(view, BackAnim, cb)` | 绑定系统返回（Android 14+ 带预测返回进度动画，默认跟手水平滑动、提交后补完滑出动画），返回 `BackHandle`（view detach 自动注销） |
-| `slideIn(view)` / `slideOut(view, end)` | 二级页面进入（右侧滑入 280ms 缓动）/ 退出（向右滑出 240ms 后执行 end），与预测返回方向对称 |
+| `slideIn(view)` / `slideOut(view, end)` | 二级页面进入（右侧滑入 280ms 缓动）/ 退出（向右滑出 240ms 后执行 end），与预测返回方向对称；同时带上层缩小 + 下层视差的景深效果 |
+| `setUnderlay(view)` | 登记底层页面（位于二级页面下方），滑入 / 滑出 / 预测返回时同步做缩小 + 视差景深；底层 Activity 在 `onResume` 调用（同时复位） |
 | `SoftUi.BackActivity`（基类） | 继承后可用 `registerBack(cb[, anim])` 注册返回回调栈（后注册优先），低版本走 `onBackPressed` |
 | `dp` / `measureContentHeight` / `statusBarH` / `navBarH` | 尺寸工具 |
 | `markPressable` / `pressFeedback` / `markRowGroup` | 按压反馈 |
@@ -263,6 +264,7 @@ SoftUi.setLogSink(new SoftUi.LogSink() {
 - 如需与 ColorOS Blur Enhance 设置页对接（SharedPreferences `blur_enhance`、`/data/local/tmp/ColorOSBlurEnhance/blur.conf`、广播 `com.wiselyleo.blurenhance.SETCONF`），参考原仓库的 `SettingsStore.java`
 
 ## 版本
+- **v1.3.3** — 景深（depth）：预测返回与 `slideIn` / `slideOut` 加入上层缩小 + 下层视差的景深过渡；新增 `setUnderlay(view)` 登记底层页面（演示 App 首页已接入）（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.2** — 动画优化：预测返回改为跟手滑动 + 提交后补完滑出动画 + 取消平滑回位；新增 `slideIn` / `slideOut` 与预测返回对称的进入/退出动画（从右滑入、向右滑出）；演示 App 关闭系统默认 Activity 过渡并统一滑入/滑出（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.1** — 修复：对话框列表项按压反馈左右未铺满；预测返回默认过渡改为随手指方向的水平滑动（支持左右边缘），演示 App 二级页使用透明窗口以露出上一页（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.0** — 预测返回支持（`bindBack` / `BackActivity` / `BackAnim` / `edgeToEdge`）、组件补齐（`textarea`、`loading`、`snackbar`、`badge`、`iconRow`、日期/时间/数字选择器、带图标按钮）、`SettingsPage.Builder.systemBack`、新增可直接安装的演示 App（`:demo` 模块）（详见 [CHANGELOG.md](CHANGELOG.md)）

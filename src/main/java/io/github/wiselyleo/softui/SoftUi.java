@@ -3518,40 +3518,121 @@ public final class SoftUi {
     private static android.view.animation.Interpolator slideEaseIn() {
         return new android.view.animation.PathInterpolator(0.35f, 0f, 0.85f, 0.4f);
     }
+
+    /* ---------- 景深（depth）：上层页面缩小 + 下层页面视差 ---------- */
+    /** 上层页面滑出 / 进入时最大缩小比例。 */
+    private static final float DEPTH_SCALE = 0.08f;
+    /** 下层页面最大缩小比例。 */
+    private static final float UNDERLAY_SCALE = 0.06f;
+    /** 下层页面最大水平视差（相对页面宽度的比例）。 */
+    private static final float UNDERLAY_PARALLAX = 0.03f;
+    private static java.lang.ref.WeakReference<View> underlayRef;
+    private static final java.util.WeakHashMap<View, android.animation.ValueAnimator> depthAnims =
+            new java.util.WeakHashMap<>();
+
     /**
-     * 二级页面进入动画：从右侧平滑滑入（与返回滑出方向对称，遵循“从哪里来回哪里去”）。
+     * 登记位于上层二级页面下方的页面（如首页根视图），用于滑入 / 滑出 / 预测返回时的景深视差。
+     * 通常在底层 Activity 的 onResume 调用（同时把它的缩放与位移复位）；传 null 清除登记。
+     */
+    public static void setUnderlay(final View v) {
+        if (v == null) {
+            underlayRef = null;
+            return;
+        }
+        underlayRef = new java.lang.ref.WeakReference<>(v);
+        v.setScaleX(1f);
+        v.setScaleY(1f);
+        v.setTranslationX(0f);
+    }
+    private static View underlay() {
+        java.lang.ref.WeakReference<View> r = underlayRef;
+        View v = (r == null) ? null : r.get();
+        if (v == null) return null;
+        if (!v.isAttachedToWindow() || v.getWindowToken() == null) return null;
+        return v;
+    }
+    /**
+     * 按滑动进度 p 设置景深：p = 0 表示上层页面完全覆盖（下层被推远），
+     * p = 1 表示上层页面已滑出右侧（下层回到原位）。上层页面向右位移并缩小，
+     * 下层页面从缩小 / 左偏状态恢复到原始大小与位置。
+     */
+    private static void applyDepth(final View page, final float p) {
+        float q = Math.max(0f, Math.min(1f, p));
+        if (page != null) {
+            page.setTranslationX(animWidth(page) * q);
+            float s = 1f - DEPTH_SCALE * q;
+            page.setScaleX(s);
+            page.setScaleY(s);
+        }
+        View u = underlay();
+        if (u != null) {
+            u.setTranslationX(-UNDERLAY_PARALLAX * animWidth(u) * (1f - q));
+            float s = (1f - UNDERLAY_SCALE) + UNDERLAY_SCALE * q;
+            u.setScaleX(s);
+            u.setScaleY(s);
+        }
+    }
+    private static void cancelDepth(final View page) {
+        if (page == null) return;
+        page.animate().cancel();
+        android.animation.ValueAnimator a = depthAnims.remove(page);
+        if (a != null) a.cancel();
+    }
+    /** 统一用 ValueAnimator 驱动进度 p，同步上层页面与下层页面的景深变换。 */
+    private static void animateDepth(final View page, final float fromP, final float toP,
+                                     final long dur,
+                                     final android.view.animation.Interpolator ip,
+                                     final Runnable end) {
+        cancelDepth(page);
+        if (page == null) {
+            if (end != null) end.run();
+            return;
+        }
+        android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(fromP, toP);
+        a.setDuration(Math.max(1L, dur));
+        if (ip != null) a.setInterpolator(ip);
+        final boolean[] cancelled = {false};
+        a.addUpdateListener(an -> applyDepth(page, (Float) an.getAnimatedValue()));
+        a.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationCancel(android.animation.Animator an) {
+                cancelled[0] = true;
+            }
+            @Override public void onAnimationEnd(android.animation.Animator an) {
+                depthAnims.remove(page);
+                if (!cancelled[0] && end != null) end.run();
+            }
+        });
+        depthAnims.put(page, a);
+        a.start();
+    }
+    /**
+     * 二级页面进入动画：从右侧滑入并带景深（上层页面由 0.92 放大到 1，
+     * 下层页面同步后退再复位），与返回滑出方向对称（从哪里来回哪里去）。
      * 配合透明窗口主题时，滑入过程中可看到上一页。
      */
     public static void slideIn(final View page) {
         if (page == null) return;
-        final int w = animWidth(page);
-        page.animate().cancel();
-        page.setScaleX(1f);
-        page.setScaleY(1f);
+        cancelDepth(page);
         page.setAlpha(1f);
-        page.setTranslationX(w);
-        page.post(() -> page.animate().translationX(0f)
-                .setDuration(280)
-                .setInterpolator(slideEaseOut())
-                .start());
+        applyDepth(page, 1f);
+        page.post(() -> animateDepth(page, 1f, 0f, 280, slideEaseOut(), null));
     }
-    /** 二级页面退出动画：向右平滑滑出，动画结束后执行 end。 */
+    /** 二级页面退出动画：向右滑出并带景深，动画结束后执行 end。 */
     public static void slideOut(final View page, final Runnable end) {
         if (page == null) {
             if (end != null) end.run();
             return;
         }
         final int w = animWidth(page);
-        page.animate().cancel();
-        page.animate().translationX(w)
-                .setDuration(240)
-                .setInterpolator(slideEaseIn())
-                .withEndAction(() -> { if (end != null) end.run(); })
-                .start();
+        float cur = Math.max(0f, Math.min(1f, page.getTranslationX() / w));
+        animateDepth(page, cur, 1f,
+                Math.max(120L, Math.round(240f * (1f - cur))),
+                slideEaseIn(), end);
     }
     /**
-     * 默认预测返回过渡：向左边缘手势 1:1 跟手向右滑，右边缘手势按 smoothstep 缓动向右滑；
-     * 取消时平滑回位，完成时补完剩余滑出动画后再触发返回回调（不是瞬间消失）。
+     * 默认预测返回过渡：向左边缘手势 1:1 跟手向右滑，右边缘手势按 smoothstep 缓动向右滑，
+     * 同时上层页面缩小、下层页面带视差从后方浮现；取消时平滑回位，
+     * 完成时补完剩余滑出动画后再触发返回回调（不是瞬间消失）。
      */
     private static BackAnim viewBackAnim(final View v) {
         return new BackAnim() {
@@ -3572,11 +3653,9 @@ public final class SoftUi {
                 onBackProgressed(progress);
             }
             @Override public void onBackStarted() {
-                v.animate().cancel();
-                v.setScaleX(1f);
-                v.setScaleY(1f);
+                cancelDepth(v);
                 v.setAlpha(1f);
-                v.setTranslationX(0f);
+                applyDepth(v, 0f);
             }
             @Override public void onBackProgressed(float progress) {
                 float p = Math.max(0f, Math.min(1f, progress));
@@ -3590,14 +3669,11 @@ public final class SoftUi {
                     float e = p * p * (3f - 2f * p);
                     target = w * e;
                 }
-                v.setTranslationX(target);
+                applyDepth(v, target / w);
             }
             @Override public void onBackCancelled() {
-                v.animate().cancel();
-                v.animate().translationX(0f)
-                        .setDuration(220)
-                        .setInterpolator(slideEaseOut())
-                        .start();
+                float cur = Math.max(0f, Math.min(1f, v.getTranslationX() / animWidth(v)));
+                animateDepth(v, cur, 0f, 220, slideEaseOut(), null);
             }
             @Override public void onBackInvoked() {
                 // 旧入口：没有回调可延迟，直接走默认完成动画（无后续动作）
@@ -3608,26 +3684,18 @@ public final class SoftUi {
             }
             private void finishSlide(final Runnable invoke) {
                 final int w = animWidth(v);
-                float cur = Math.max(0f, Math.min(w, v.getTranslationX()));
-                float remain = 1f - (cur / w);
-                long dur = Math.max(120L, Math.round(220f * remain));
-                v.animate().cancel();
-                v.animate().translationX(w)
-                        .setDuration(dur)
-                        .setInterpolator(slideEaseIn())
-                        .withEndAction(() -> {
-                            if (invoke != null) invoke.run();
-                            v.post(() -> {
-                                android.app.Activity a = findActivity(v.getContext());
-                                if (a != null && (a.isFinishing() || a.isDestroyed())) return;
-                                if (!v.isAttachedToWindow()) return;
-                                v.animate().translationX(0f)
-                                        .setDuration(200)
-                                        .setInterpolator(slideEaseOut())
-                                        .start();
-                            });
-                        })
-                        .start();
+                float cur = Math.max(0f, Math.min(w, v.getTranslationX())) / w;
+                long dur = Math.max(120L, Math.round(220f * (1f - cur)));
+                animateDepth(v, cur, 1f, dur, slideEaseIn(), () -> {
+                    if (invoke != null) invoke.run();
+                    v.post(() -> {
+                        android.app.Activity a = findActivity(v.getContext());
+                        if (a != null && (a.isFinishing() || a.isDestroyed())) return;
+                        if (!v.isAttachedToWindow()) return;
+                        float p = Math.max(0f, Math.min(1f, v.getTranslationX() / animWidth(v)));
+                        animateDepth(v, p, 0f, 200, slideEaseOut(), null);
+                    });
+                });
             }
         };
     }
