@@ -4,10 +4,13 @@
  */
 package io.github.wiselyleo.softui.demo;
 
+import android.content.Context;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -16,6 +19,7 @@ import io.github.wiselyleo.softui.BackActivity;
 import io.github.wiselyleo.softui.LoadingView;
 import io.github.wiselyleo.softui.ProgressView;
 import io.github.wiselyleo.softui.Row;
+import io.github.wiselyleo.softui.TabBar;
 
 /**
  * 组件示例：展示 SoftUi 的常用组件与预测返回支持。
@@ -46,12 +50,25 @@ public class SoftUiDemoActivity extends BackActivity {
                         v -> SoftUi.toast(this, "开关：" + v)),
                 SoftUi.slider(this, "强度", 0.5f, 0f, 1f, "", v -> {}),
                 SoftUi.segmentRow(this, "模式",
-                        new String[]{"省电", "均衡", "性能"}, 1, i -> {})));
+                        new String[]{"省电", "均衡", "性能"}, 1, i -> {}),
+                SoftUi.colorSlider(this, "颜色", 0.5f, (color, hue) -> {})));
+
+        // 1.1) 开关带依赖项（折叠动画）
+        root.addView(SoftUi.group(this, "依赖与折叠"));
+        View[] folded = SoftUi.toggleWithDependents(this, "显示依赖项", true,
+                v -> SoftUi.toast(this, "依赖项：" + (v ? "显示" : "隐藏")),
+                SoftUi.slider(this, "依赖滑块", 0.4f, 0f, 1f, "", v -> {}),
+                SoftUi.toggle(this, "依赖开关", false, v -> {}));
+        root.addView(SoftUi.card(this, folded));
 
         // 2) 文本输入
         root.addView(SoftUi.group(this, "文本输入"));
         root.addView(SoftUi.card(this,
-                SoftUi.input(this, "名称", "输入名称", "", v -> {})));
+                SoftUi.input(this, "名称", "输入名称", "", v -> {}),
+                SoftUi.input(this, "密码", "输入密码", "",
+                        InputType.TYPE_CLASS_TEXT
+                                | InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                        v -> {})));
         android.widget.EditText area = SoftUi.textarea(this, "备注（多行文本）", "", v -> {});
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -72,6 +89,32 @@ public class SoftUiDemoActivity extends BackActivity {
         addGap(buttons, SoftUi.button(this, "带图标的主按钮", starWhite,
                 SoftUi.BUTTON_PRIMARY, () -> SoftUi.toast(this, "带图标按钮")));
         root.addView(buttons);
+
+        // 3.1) 信息展示
+        root.addView(SoftUi.group(this, "信息展示"));
+        root.addView(SoftUi.card(this,
+                SoftUi.info(this, "版本", "v1.3.13"),
+                SoftUi.infoSub(this, "带副标题的行", "标题 + 副标题 + 右侧内容",
+                        SoftUi.badge(this, "新", 0xFF34C759)),
+                SoftUi.infoBlock(this, "信息块", "标题 + 说明文字"),
+                SoftUi.infoBlock(this, "可点击的信息块", "点击会触发回调",
+                        () -> SoftUi.toast(this, "点击了信息块")),
+                SoftUi.statusText(this, "状态文本：一行辅助说明")));
+
+        // 3.2) 操作行
+        root.addView(SoftUi.group(this, "操作行"));
+        root.addView(SoftUi.card(this,
+                SoftUi.action(this, "可点击行", SoftUi.badge(this, "99+", 0xFF34C759),
+                        () -> SoftUi.toast(this, "点击了可点击行")),
+                SoftUi.actionArrow(this, "带箭头的行",
+                        SoftUi.statusText(this, "当前：均衡"),
+                        () -> SoftUi.toast(this, "点击了箭头行")),
+                SoftUi.actionArrowBlock(this, "带副标题的箭头行",
+                        "标题 + 副标题 + 箭头",
+                        () -> SoftUi.toast(this, "点击了箭头块"))));
+        root.addView(SoftUi.group(this, "分组带操作",
+                SoftUi.button(this, "清除", SoftUi.BUTTON_PLAIN,
+                        () -> SoftUi.toast(this, "点击了分组操作"))));
 
         // 4) 进度
         root.addView(SoftUi.group(this, "进度"));
@@ -121,6 +164,37 @@ public class SoftUiDemoActivity extends BackActivity {
                 SoftUi.link(this, "时间选择", () ->
                         SoftUi.timePickerDialog(this, 12, 30, true,
                                 (h, m) -> SoftUi.toast(this, h + ":" + m))),
+                SoftUi.link(this, "信息对话框", () ->
+                        SoftUi.infoDialog(page, "信息",
+                                "这是一个信息对话框，点击空白处或「好」关闭。", "好")),
+                SoftUi.link(this, "确认对话框", () ->
+                        SoftUi.confirm(page, "确认操作", "确定要执行此操作吗？",
+                                "确定", "取消",
+                                () -> SoftUi.toast(this, "已确认"))),
+                SoftUi.link(this, "颜色选择器", () ->
+                        SoftUi.colorPickerDialog(page, "选择颜色", 0xFF3B82F6,
+                                (rgb, valid) -> SoftUi.toast(this,
+                                        valid ? String.format("#%06X", rgb & 0xFFFFFF)
+                                              : "颜色无效"))),
+                SoftUi.link(this, "自定义面板", () ->
+                        SoftUi.showPanel(page, "自定义面板", 10f,
+                                new SoftUi.PanelBuilder() {
+                                    @Override public void build(ViewGroup host, final Context ctx,
+                                                                LinearLayout inner,
+                                                                FrameLayout panel,
+                                                                final Runnable dismiss) {
+                                        inner.addView(SoftUi.statusText(ctx,
+                                                "这是用 PanelBuilder 自定义内容的玻璃面板。"));
+                                        android.widget.TextView ok = SoftUi.button(ctx, "关闭",
+                                                SoftUi.BUTTON_PRIMARY, dismiss::run);
+                                        LinearLayout.LayoutParams lp =
+                                                new LinearLayout.LayoutParams(
+                                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                                        lp.topMargin = SoftUi.dp(ctx, 12f);
+                                        inner.addView(ok, lp);
+                                    }
+                                })),
                 SoftUi.link(this, "Snackbar 提示", () ->
                         SoftUi.snackbar(page, "已保存设置", "撤销",
                                 () -> SoftUi.toast(this, "已撤销")))));
@@ -130,6 +204,12 @@ public class SoftUiDemoActivity extends BackActivity {
         root.addView(SoftUi.emptyState(this, "暂无内容", "这里是空状态占位示例"));
         root.addView(SoftUi.button(this, "重新加载",
                 SoftUi.BUTTON_SECONDARY, () -> SoftUi.snackbar(page, "已刷新")));
+
+        // 9) 底部标签栏（TabBar 贴底 + attachFooter）
+        TabBar tabBar = new TabBar(this,
+                new String[]{"组件", "对话框", "更多"},
+                i -> SoftUi.toast(this, "切换标签：" + i));
+        SoftUi.attachFooter(page, tabBar, 56f);
 
         // 全部控件毛玻璃（来自首页开关）：复用既有 StaticGlass / Card.enableGlass
         DemoPrefs.applyGlass(this, root);

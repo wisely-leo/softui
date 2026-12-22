@@ -241,7 +241,10 @@ public class SettingsDemoActivity extends BackActivity {
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "v1.3.12\n"
+    private static final String CHANGELOG = "v1.3.13\n"
+            + "· 对话框列表行按压反馈贴合行高（不再悬空圆角条）\n"
+            + "· 组件示例补齐全部公开控件\n"
+            + "v1.3.12\n"
             + "· 修复毛玻璃下按钮 / 角标被撑成整行宽\n"
             + "v1.3.11\n"
             + "· 修复按钮毛玻璃不可见、次按钮文字与背景同色\n"

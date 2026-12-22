@@ -1,4 +1,13 @@
 # Changelog
+## v1.3.13
+对话框按压反馈修正 + 演示 App 补齐全部控件：
+### 按压反馈
+- 对话框列表行（单选 / 多选）按压高亮不再向上 / 下越出行范围并加圆角：之前末行会向下多出 8dp 的圆角灰条、首行向上越出，面板带标题 / 内边距时看起来是「悬空的圆角灰条」并盖住底部留白；现在只保留左右铺满到面板边缘，上下严格贴合行高（四角为直角，面板圆角由面板自身裁剪）
+### 演示 App
+- 组件示例补齐全部公开控件：`colorSlider` 颜色滑块、密码输入框、`toggleWithDependents` 折叠依赖、`info` / `infoSub` / `infoBlock` / `statusText`、`action` / `actionArrow` / `actionArrowBlock`、`group(带操作)`、`infoDialog` / `confirm` / `colorPickerDialog` / 自定义 `showPanel`（PanelBuilder）、`TabBar` + `attachFooter` 贴底标签栏
+- 版本号更新为 1.3.13（versionCode 14），首页版本显示与设置页「更新日志」同步
+### 构建 / 验证
+- 库与 demo 的 Android Lint 均 0 项；单元测试 47 项全过
 ## v1.3.12
 毛玻璃下控件尺寸修正：
 ### 控件毛玻璃

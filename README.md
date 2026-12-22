@@ -134,7 +134,7 @@ implementation project(':SoftUi')
 adb install -r demo/build/outputs/apk/debug/demo-debug.apk
 ```
 
-首页两个入口：**组件示例**（开关/滑块/按钮/进度条/加载中/文本域/角标/图标行/滚轮选择/各类对话框/Snackbar/空状态）与 **设置页业务层示例**（`SettingItem` + `SettingsStore` 自动持久化；并演示主题模式切换快照交叉淡入、背景图选择（`ACTION_OPEN_DOCUMENT` + 15MB 上限 + 持久读权限）、卡片毛玻璃、检查更新（GitHub Releases + 版本比较）、更新日志 / 关于）。首页还提供 **更换壁纸**（从相册选择图片后保存到应用私有目录，首页 / 组件示例 / 设置页业务层示例都以它作为毛玻璃背景底图，可恢复默认壁纸）与 **全部控件毛玻璃** 开关（开启后各页面在构建完成后调用 `SoftUi.glassAll`，卡片 / 按钮 / 输入框 / 文本域 / 角标等控件统一套上既有 `StaticGlass` 毛玻璃，选择持久保存）。演示 App 继承 `SoftUi.BackActivity` 并在 Manifest 设置 `android:enableOnBackInvokedCallback="true"`，可直接体验预测返回（Android 14+ 跟手水平滑动、提交后补完滑出动画，透明窗口露出上一页）。
+首页两个入口：**组件示例**（全部公开控件：开关/滑块/颜色滑块/分段/依赖折叠/按钮/进度条/加载中/输入框与文本域/角标/图标行/信息与操作行/滚轮选择/各类对话框含颜色选择器与自定义面板/TabBar/Snackbar/空状态）与 **设置页业务层示例**（`SettingItem` + `SettingsStore` 自动持久化；并演示主题模式切换快照交叉淡入、背景图选择（`ACTION_OPEN_DOCUMENT` + 15MB 上限 + 持久读权限）、卡片毛玻璃、检查更新（GitHub Releases + 版本比较）、更新日志 / 关于）。首页还提供 **更换壁纸**（从相册选择图片后保存到应用私有目录，首页 / 组件示例 / 设置页业务层示例都以它作为毛玻璃背景底图，可恢复默认壁纸）与 **全部控件毛玻璃** 开关（开启后各页面在构建完成后调用 `SoftUi.glassAll`，卡片 / 按钮 / 输入框 / 文本域 / 角标等控件统一套上既有 `StaticGlass` 毛玻璃，选择持久保存）。演示 App 继承 `SoftUi.BackActivity` 并在 Manifest 设置 `android:enableOnBackInvokedCallback="true"`，可直接体验预测返回（Android 14+ 跟手水平滑动、提交后补完滑出动画，透明窗口露出上一页）。
 
 ## 快速开始
 

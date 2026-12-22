@@ -1339,7 +1339,11 @@ public final class SoftUi {
         final String s = on ? "✓" : "";
         mark.setText(s);
     }
-    /** 对话框列表行按组应用按压反馈：首行圆上角、末行圆下角，左右铺满到面板边缘。 */
+    /**
+     * 对话框列表行按压反馈：只做左右铺满到面板边缘（与面板左右对齐），上下不越出行的范围。
+     * 面板内容有内边距（标题 / 按钮 / 底部留白）时，行并不贴着面板圆角，
+     * 之前按首末行向上/下扩展并加圆角会画出「悬空的圆角灰条」（还盖住底部留白），所以这里不做上下扩展与圆角。
+     */
     private static void applyDialogRowsPressGroup(final LinearLayout inner,
                                                    final java.util.List<View> rows) {
         if (inner != null) {
@@ -1349,7 +1353,7 @@ public final class SoftUi {
         final int n = rows.size();
         for (int i = 0; i < n; i++) {
             View r = rows.get(i);
-            if (isPressable(r)) applyPressFeedback(r, i == 0, i == n - 1, null);
+            if (isPressable(r)) applyPressFeedback(r, false, false, null);
         }
     }
     /** 单选列表对话框：点击一项即回传下标并关闭。 */
