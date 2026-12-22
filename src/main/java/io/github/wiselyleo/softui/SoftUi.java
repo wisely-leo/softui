@@ -969,8 +969,28 @@ public final class SoftUi {
     static final class GlassBox extends android.widget.FrameLayout {
         GlassBox(Context c) { super(c); }
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
-            super.onMeasure(widthSpec, heightSpec);
-            final int w = getMeasuredWidth(), h = getMeasuredHeight();
+            // GlassView 本身是 FrameLayout，在 AT_MOST（wrap_content）约束下会取满可用宽高；
+            // 所以先只按非玻璃子控件（被毛玻璃化的原控件）计算自身尺寸，再把玻璃层按最终尺寸显式测一次。
+            int maxW = 0, maxH = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View ch = getChildAt(i);
+                if (ch.getVisibility() == GONE || ch instanceof GlassView) continue;
+                measureChildWithMargins(ch, widthSpec, 0, heightSpec, 0);
+                int ml = 0, mt = 0, mr = 0, mb = 0;
+                ViewGroup.LayoutParams glp = ch.getLayoutParams();
+                if (glp instanceof ViewGroup.MarginLayoutParams) {
+                    ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) glp;
+                    ml = mlp.leftMargin; mt = mlp.topMargin;
+                    mr = mlp.rightMargin; mb = mlp.bottomMargin;
+                }
+                maxW = Math.max(maxW, ch.getMeasuredWidth() + ml + mr);
+                maxH = Math.max(maxH, ch.getMeasuredHeight() + mt + mb);
+            }
+            final int w = resolveSize(Math.max(maxW + getPaddingLeft() + getPaddingRight(),
+                    getSuggestedMinimumWidth()), widthSpec);
+            final int h = resolveSize(Math.max(maxH + getPaddingTop() + getPaddingBottom(),
+                    getSuggestedMinimumHeight()), heightSpec);
+            setMeasuredDimension(w, h);
             for (int i = 0; i < getChildCount(); i++) {
                 View ch = getChildAt(i);
                 if (ch instanceof GlassView) {

@@ -88,7 +88,7 @@ SoftUi/
 ### 方式二：git submodule + sourceSets
 
 ```bash
-git submodule add https://github.com/wisely-leo/SoftUi.git third_party/SoftUi
+git submodule add https://github.com/wisely-leo/softui.git third_party/SoftUi
 ```
 
 ```groovy

@@ -1,4 +1,15 @@
 # Changelog
+## v1.3.12
+毛玻璃下控件尺寸修正：
+### 控件毛玻璃
+- 修复开启毛玻璃后按钮 / 角标等控件被撑成整行宽（未开毛玻璃时尺寸正常）：`GlassBox.onMeasure` 不再让 `GlassView` 参与自身尺寸计算（`GlassView` 是 FrameLayout，父测量为 AT_MOST 时会取满可用宽高），改为先按非玻璃子控件（被毛玻璃化的原控件）+ padding / margin 算出自身尺寸，再把玻璃层按最终尺寸 EXACTLY 测一次
+- 连带修复横向行「标题 + 角标」里角标被拉宽后把标题挤没的问题
+### 仓库
+- 远端地址统一为 `https://github.com/wisely-leo/softui`（README submodule 地址、demo 的 REPO 常量、UpdateChecker 示例同步改小写）
+### 演示 App
+- 版本号更新为 1.3.12（versionCode 13），首页版本显示与设置页「更新日志」同步
+### 构建 / 验证
+- 库与 demo 的 Android Lint 均 0 项；单元测试 47 项全过
 ## v1.3.11
 按钮毛玻璃修复 + 弹窗点空白关闭 + 文字对比度 + 控件按文件拆分：
 ### 控件毛玻璃

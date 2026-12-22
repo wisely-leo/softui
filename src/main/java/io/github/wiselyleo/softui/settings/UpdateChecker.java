@@ -20,7 +20,7 @@ import java.net.URL;
  * 从 tag 里抽出数字版本号后换算成可比较的整数（{@link #extractVersionDigits} / {@link #tagToCode}）。</p>
  *
  * <pre>{@code
- * UpdateChecker.check("wisely-leo/SoftUi", "1.3.8",
+ * UpdateChecker.check("wisely-leo/softui", "1.3.8",
  *         (hasUpdate, msg) -> status.setText(msg));
  * }</pre>
  */
@@ -151,7 +151,7 @@ public final class UpdateChecker {
                 "已是最新 " + (localVersion == null ? "?" : localVersion));
     }
 
-    /** 后台检查 {@code repo}（如 {@code "wisely-leo/SoftUi"}）的最新 release，回调在主线程。 */
+    /** 后台检查 {@code repo}（如 {@code "wisely-leo/softui"}）的最新 release，回调在主线程。 */
     public static void check(final String repo, final String localVersion, final Callback cb) {
         final Handler main = new Handler(Looper.getMainLooper());
         Thread t = new Thread(() -> {

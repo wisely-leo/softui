@@ -39,7 +39,7 @@ import io.github.wiselyleo.softui.settings.UpdateChecker;
 public class SettingsDemoActivity extends BackActivity {
 
     private static final int REQ_PICK_BG = 1001;
-    private static final String REPO = "wisely-leo/SoftUi";
+    private static final String REPO = "wisely-leo/softui";
 
     private SettingsStore store;
     private SettingsPage page;
@@ -241,7 +241,9 @@ public class SettingsDemoActivity extends BackActivity {
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "v1.3.11\n"
+    private static final String CHANGELOG = "v1.3.12\n"
+            + "· 修复毛玻璃下按钮 / 角标被撑成整行宽\n"
+            + "v1.3.11\n"
             + "· 修复按钮毛玻璃不可见、次按钮文字与背景同色\n"
             + "· 无按钮弹窗支持点击空白处关闭\n"
             + "· 控件拆分为独立文件，便于维护\n"
