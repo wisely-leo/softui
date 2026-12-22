@@ -1,3 +1,8 @@
+/*
+ * SoftUi example
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.example.softuidemo;
 
 import android.app.Activity;

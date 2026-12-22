@@ -25,8 +25,15 @@
 
 ```
 SoftUi/
-├── src/main/java/io/github/wiselyleo/softui/SoftUi.java   # 组件库本体（单文件）
-├── example/SoftUiDemoActivity.java                         # 示例页面（可直接运行的骨架）
+├── build.gradle / settings.gradle / gradle.properties   # Gradle 构建（Android Library）
+├── gradlew / gradle/                                    # Gradle Wrapper
+├── consumer-rules.pro
+├── src/main/AndroidManifest.xml
+├── src/main/java/io/github/wiselyleo/softui/
+│   ├── SoftUi.java        # 组件库本体（单文件）
+│   └── package-info.java
+├── example/SoftUiDemoActivity.java   # 示例页面（可直接运行的骨架）
+├── CHANGELOG.md
 ├── LICENSE
 └── README.md
 ```
@@ -53,25 +60,25 @@ android {
 }
 ```
 
-### 方式三：作为独立 Gradle 模块（可选）
+### 方式三：作为 Gradle 模块 / 直接构建 AAR
 
-本仓库不绑定 AGP 版本；在自己的项目里建一个 android library 模块指向本源码，或自行为它加 `build.gradle`：
+仓库已自带 Android Library 的 Gradle 构建（AGP 9.5.3，compileSdk 37，minSdk 26），可直接用 Android Studio 打开，或命令行构建：
 
-```groovy
-plugins { id 'com.android.library' }
-
-android {
-    namespace 'io.github.wiselyleo.softui'
-    compileSdk 36
-    defaultConfig { minSdk 26 }
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
-}
+```bash
+./gradlew assembleRelease   # 产物：build/outputs/aar/SoftUi-release.aar
+./gradlew lintRelease       # Android Lint 静态检查
 ```
 
-依赖方：`implementation project(':SoftUi')`
+在你的工程中引用：
+
+```groovy
+// settings.gradle
+include ':SoftUi'
+project(':SoftUi').projectDir = new File('../SoftUi')   // 改为实际路径
+
+// 依赖方 build.gradle
+implementation project(':SoftUi')
+```
 
 > 要求：`compileSdk >= 31`（用到 RenderEffect 等 API；运行时 API < 31 会自动降级）。
 
@@ -132,6 +139,7 @@ setContentView(sv);
 | `markPressable` / `pressFeedback` / `markRowGroup` | 按压反馈 |
 | `blur(view, radius)` / `blurBehind(...)` / `clearBackdrop()` / `GlassSyncUnhook()` | 模糊与背景玻璃 |
 | `setLogSink(LogSink)` | 注入日志实现（可选） |
+| `setDialogLabels(ok, cancel, close)` | 配置内置对话框默认按钮文案（本地化，可选） |
 
 ### 日志注入（可选）
 
@@ -154,4 +162,5 @@ SoftUi.setLogSink(new SoftUi.LogSink() {
 
 ## 版本
 
+- **v1.0.1** — 规范化：Gradle 构建 / Lint 修复 / 无障碍 / 可配置对话框文案（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.0.0** — 初始抽离自 ColorOS_Blur_Enhance v47.2（commit `0be499f`）：包名改为 `io.github.wiselyleo.softui`，解耦宿主日志依赖

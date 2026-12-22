@@ -6,6 +6,7 @@ Thumbs.db
 *.log.*
 build/
 .gradle/
+.kotlin/
 local.properties
 captures/
 .externalNativeBuild/

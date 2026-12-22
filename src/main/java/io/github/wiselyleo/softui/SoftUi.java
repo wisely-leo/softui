@@ -1,5 +1,13 @@
+/*
+ * SoftUi - Android UI component library
+ * Copyright (C)2026 wisely-leo
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package io.github.wiselyleo.softui;
+
 import android.animation.ValueAnimator;
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -11,9 +19,19 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+/**
+ * SoftUi — Android 设置页风格通用组件库（单文件实现，零第三方依赖）。
+ *
+ * <p>提供自绘开关 / 滑块 / 分段选择、卡片 / 设置行 / 分组、对话框与玻璃（RenderEffect）效果等组件。</p>
+ *
+ * <p>线程模型：主题色 token（{@link #CANVAS} 等）为静态全局状态，仅应在主线程读写；
+ * 使用前先调用 {@link #initTheme(Context)} 或 {@link #applyTheme(boolean)}。</p>
+ *
+ * <p>日志：默认静默；宿主可通过 {@link #setLogSink(LogSink)} 注入自己的日志实现。</p>
+ */
 public final class SoftUi {
     private SoftUi() {}
 
@@ -34,6 +52,20 @@ public final class SoftUi {
         }
         try { android.util.Log.e(tag, msg, t); } catch (Throwable ignored) {}
     }
+
+    /** 内置对话框默认按钮文案（可本地化）。 */
+    private static volatile String sDialogOkLabel = "确定";
+    private static volatile String sDialogCancelLabel = "取消";
+    private static volatile String sDialogCloseLabel = "关闭";
+    /**
+     * 配置内置对话框的默认按钮文案，用于本地化；参数传 null 时保持原值。
+     */
+    public static void setDialogLabels(String okLabel, String cancelLabel, String closeLabel) {
+        if (okLabel != null) sDialogOkLabel = okLabel;
+        if (cancelLabel != null) sDialogCancelLabel = cancelLabel;
+        if (closeLabel != null) sDialogCloseLabel = closeLabel;
+    }
+
     public static int CANVAS         = 0xFFF2F2F7;
     public static int SURFACE        = 0xFFFFFFFF;
     public static int CARD_FILL      = SURFACE;
@@ -342,9 +374,11 @@ public final class SoftUi {
         });
         return g;
     }
+
+    @SuppressLint({"InternalInsetResource", "DiscouragedApi"})
     public static int statusBarH(Context c) {
         try {
-            if (c instanceof android.app.Activity) {
+            if (c instanceof android.app.Activity && android.os.Build.VERSION.SDK_INT >= 30) {
                 android.view.WindowInsets wi = ((android.app.Activity) c).getWindow()
                         .getDecorView().getRootWindowInsets();
                 if (wi != null) {
@@ -353,15 +387,17 @@ public final class SoftUi {
                 }
             }
         } catch (Throwable ignored) {}
+        // API < 30 兜底：读取系统 dimen 内部资源（仅作 fallback）
         try {
             int id = c.getResources().getIdentifier("status_bar_height", "dimen", "android");
             if (id > 0) return c.getResources().getDimensionPixelSize(id);
         } catch (Throwable ignored) {}
         return dp(c, 28f);
     }
+    @SuppressLint({"InternalInsetResource", "DiscouragedApi"})
     public static int navBarH(Context c) {
         try {
-            if (c instanceof android.app.Activity) {
+            if (c instanceof android.app.Activity && android.os.Build.VERSION.SDK_INT >= 30) {
                 android.view.WindowInsets wi = ((android.app.Activity) c).getWindow()
                         .getDecorView().getRootWindowInsets();
                 if (wi != null) {
@@ -370,6 +406,7 @@ public final class SoftUi {
                 }
             }
         } catch (Throwable ignored) {}
+        // API < 30 兜底：读取系统 dimen 内部资源（仅作 fallback）
         try {
             int id = c.getResources().getIdentifier("navigation_bar_height", "dimen", "android");
             if (id > 0) return c.getResources().getDimensionPixelSize(id);
@@ -547,12 +584,15 @@ public final class SoftUi {
                     }
                     animatePress(false);
                     dragging = false;
+                    if (e.getActionMasked() == MotionEvent.ACTION_UP) performClick();
                     return true;
                 }
             }
             return true;
         }
+        @Override public boolean performClick() { super.performClick(); return true; }
     }
+    @SuppressLint("ViewConstructor")
     public static class Slider extends View {
         public interface OnChange { void onChange(float value); }
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -669,10 +709,12 @@ public final class SoftUi {
                     }
                     dragging = false;
                     animatePress(false);
+                    if (e.getActionMasked() == MotionEvent.ACTION_UP) performClick();
                     return true;
             }
             return true;
         }
+        @Override public boolean performClick() { super.performClick(); return true; }
         private void applyX(float x) {
             float th = dp(getContext(), THUMB_R) * 1.12f;
             float left = th, right = getWidth() - th;
@@ -684,6 +726,7 @@ public final class SoftUi {
         }
     }
 
+    @SuppressLint("ViewConstructor")
     public static class ColorSlider extends View {
         public interface OnColorChange { void onChange(int color, float hue01); }
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -802,10 +845,12 @@ public final class SoftUi {
                     if (dragging) { applyX(e.getX()); fire(); }
                     dragging = false;
                     animatePress(false);
+                    if (e.getActionMasked() == MotionEvent.ACTION_UP) performClick();
                     return true;
             }
             return true;
         }
+        @Override public boolean performClick() { super.performClick(); return true; }
         private void applyX(float x) {
             float th = dp(getContext(), THUMB_R) * 1.12f;
             float left = th, right = getWidth() - th;
@@ -907,7 +952,7 @@ public final class SoftUi {
         et.setSingleLine(true);
         et.setHintTextColor(TEXT_SECONDARY);
         et.setBackground(roundRect(INPUT_FILL, 12f, ACCENT, 1.6f, ctx));
-        int ep = (int) dp(ctx, 14f);
+        int ep = dp(ctx, 14f);
         et.setPadding(ep, ep, ep, ep);
         et.setHighlightColor(ACCENT & 0x33FFFFFF);
         if (android.os.Build.VERSION.SDK_INT >= 29) {
@@ -993,7 +1038,7 @@ public final class SoftUi {
                     @Override public void afterTextChanged(android.text.Editable s2) { eval.accept(s2.toString()); }
                 });
 
-                addDialogButtons(ctx, inner, "取消", "确定", dismiss, null, () -> {
+                addDialogButtons(ctx, inner, sDialogCancelLabel, sDialogOkLabel, dismiss, null, () -> {
                     try { eval.accept(et.getText().toString()); } catch (Throwable ignored) {}
                     if (result[1] == 1 && cb != null) cb.onColor(result[0], true);
                 });
@@ -1004,7 +1049,7 @@ public final class SoftUi {
                             et.setSelection(et.getText().length());
                             android.view.inputmethod.InputMethodManager imm =
                                     (android.view.inputmethod.InputMethodManager) ctx.getSystemService(Context.INPUT_METHOD_SERVICE);
-                            if (imm != null) imm.showSoftInput(et, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                            if (imm != null) imm.showSoftInput(et, 0); // 0 = SHOW_IMPLICIT（已废弃常量）
                         } catch (Throwable ignored) {}
                     }
                 }, 260);
@@ -1180,6 +1225,7 @@ public final class SoftUi {
             glass.start();
         }
     }
+    @SuppressLint("ViewConstructor")
     public static class Row extends LinearLayout {
         public Row(Context c, String title, View right, boolean divider) {
             super(c);
@@ -1464,6 +1510,7 @@ public final class SoftUi {
         void onTick() { doTick(); }
 
         abstract void drawSource(Canvas cv);
+        @SuppressLint("ViewConstructor")
         static final class Painter extends View {
             private final GlassView owner;
             Painter(GlassView owner) {
@@ -1474,6 +1521,7 @@ public final class SoftUi {
             @Override protected void onDraw(Canvas cv) { owner.drawSource(cv); }
         }
     }
+    @SuppressLint("ViewConstructor")
     public static class StaticGlass extends GlassView {
         public StaticGlass(Context c, float radiusDp, int tint, float cornerDp) {
             super(c, radiusDp, tint, cornerDp);
@@ -1483,6 +1531,7 @@ public final class SoftUi {
             Backdrop.drawInto(cv, relX, relY, srcPaint);
         }
     }
+    @SuppressLint("ViewConstructor")
     public static class LiveGlass extends GlassView {
         private static final int SCALE = 4;
         private final View content;
@@ -1689,7 +1738,8 @@ public final class SoftUi {
         }
         @Override public void setAlpha(int a) { fill.setAlpha(a); }
         @Override public void setColorFilter(android.graphics.ColorFilter f) { fill.setColorFilter(f); }
-        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        @Override @SuppressWarnings("deprecation")
+        public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     static final class Effects {
@@ -1789,10 +1839,16 @@ public final class SoftUi {
 
             holder.setVisibility(View.VISIBLE);
             Card.requestRefresh(holder);
+            int foldW = holder.getWidth();
+            if (foldW <= 0) {
+                android.view.ViewParent fp = holder.getParent();
+                if (fp instanceof View) foldW = ((View) fp).getWidth();
+            }
+            if (foldW <= 0) {
+                foldW = holder.getContext().getResources().getDisplayMetrics().widthPixels;
+            }
             holder.measure(
-                    android.view.View.MeasureSpec.makeMeasureSpec(
-                            holder.getWidth() > 0 ? holder.getWidth()
-                                    : android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.View.MeasureSpec.makeMeasureSpec(foldW,
                             android.view.View.MeasureSpec.AT_MOST),
                     android.view.View.MeasureSpec.makeMeasureSpec(0,
                             android.view.View.MeasureSpec.UNSPECIFIED));
@@ -1844,7 +1900,7 @@ public final class SoftUi {
 
     public static void infoDialog(View anchor, String title, String message, String closeText) {
         final String msg = message;
-        final String closeLabel = (closeText == null ? "关闭" : closeText);
+        final String closeLabel = (closeText == null ? sDialogCloseLabel : closeText);
         showPanel(anchor, title, 12f, new PanelBuilder() {
             @Override public void build(ViewGroup host, final Context ctx,
                                         final LinearLayout inner, android.widget.FrameLayout panel,
@@ -1864,8 +1920,8 @@ public final class SoftUi {
                                String okText, String cancelText,
                                final ConfirmCb onConfirm, final ConfirmCb onCancel) {
         final String msg = message;
-        final String cancelLabel = (cancelText == null ? "取消" : cancelText);
-        final String okLabel = (okText == null ? "确定" : okText);
+        final String cancelLabel = (cancelText == null ? sDialogCancelLabel : cancelText);
+        final String okLabel = (okText == null ? sDialogOkLabel : okText);
         showPanel(anchor, title, 12f, new PanelBuilder() {
             @Override public void build(ViewGroup host, final Context ctx,
                                         final LinearLayout inner, android.widget.FrameLayout panel,
@@ -1978,7 +2034,9 @@ public final class SoftUi {
             overlay.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
                 @Override public android.view.WindowInsets onApplyWindowInsets(View v, android.view.WindowInsets insets) {
                     int ime = 0;
-                    try { ime = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom; } catch (Throwable ignored) {}
+                    if (android.os.Build.VERSION.SDK_INT >= 30) {
+                        try { ime = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom; } catch (Throwable ignored) {}
+                    }
                     final int toMargin = (ime > 0) ? ime + dp(ctx, 12f) : baseBottom;
                     if (toMargin == curMargin[0]) return insets;
                     android.animation.ValueAnimator va =
@@ -2102,6 +2160,7 @@ public final class SoftUi {
 
     public interface IntCb { void run(int index); }
 
+    @SuppressLint("ViewConstructor")
     public static class SegmentedView extends View {
         private final String[] labels;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -2268,6 +2327,7 @@ public final class SoftUi {
             }
         }
     }
+    @SuppressLint("ClickableViewAccessibility") // onTouch 只负责按压态（返回 false，点击仍由 View 处理）
     private static TextView dialogButton(Context c, String label, int color,
                                          boolean filled, boolean stretch) {
         TextView t = text(c, label, BODY_SIZE, filled ? 0xFFFFFFFF : color);
@@ -2644,7 +2704,8 @@ public final class SoftUi {
         if (step > 0f) sl.setStep(step);
         sl.setOnChange(new Slider.OnChange() {
             @Override public void onChange(float v) {
-                val.setText(fmt(v) + (unit == null ? "" : unit));
+                final String label = fmt(v) + (unit == null ? "" : unit);
+                val.setText(label);
                 if (cb != null) cb.onChange(v);
             }
         });
@@ -2748,7 +2809,9 @@ public final class SoftUi {
         final int basePadBottom = dp(c, SIDE);
         sc.setOnApplyWindowInsetsListener((v2, insets) -> {
             int ime = 0;
-            try { ime = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom; } catch (Throwable ignored) {}
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                try { ime = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom; } catch (Throwable ignored) {}
+            }
 
             int extra = 0;
             try {
@@ -2792,6 +2855,7 @@ public final class SoftUi {
         return null;
     }
     public interface OnTab { void onTab(int index); }
+    @SuppressLint("ViewConstructor")
     public static class TabBar extends android.widget.FrameLayout {
         private final TextView[] labels;
         private final android.widget.FrameLayout inner;
