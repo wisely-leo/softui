@@ -1,4 +1,16 @@
 # Changelog
+## v1.3.1
+修复与体验改进：
+### 按压反馈
+- 按压反馈水平扩展量改为读取父容器内边距（`pressHorizontalInsets`），对话框列表（单选/多选）按组应用首尾圆角并左右铺满到面板边缘；修复此前固定 16dp 导致对话框中两侧留 6dp 未填充的问题
+- 对话框 `showPanel` 的 inner 允许子视图绘出 padding（`setClipChildren(false)` / `setClipToPadding(false)`），并按行组计算按压圆角
+### 预测返回
+- 默认 `viewBackAnim` 由缩放 + 淡出改为水平滑动：`translationX = ±width × progress`，并根据 API 34+ `BackEvent.getSwipeEdge()` 决定方向（左边缘向右滑出，右边缘向左滑出）
+- `BackAnim` 新增带 `swipeEdge` 的默认重载 `onBackStarted(int)` / `onBackProgressed(float, int)`，旧实现自动兼容
+- 手势取消时平滑回位；回调里 `finish()` 时保留滑出位置避免闪回，未 finish 时自动复位
+### 演示 App
+- `SoftUiDemoActivity` / `SettingsDemoActivity` 使用透明窗口主题 `SecondaryTheme`（`windowIsTranslucent` + 透明背景），预测返回滑动时露出上一页
+- 版本号更新为 1.3.1
 ## v1.3.0
 预测返回支持、组件补齐与演示 App（向后兼容，仅新增 API）：
 ### 预测返回（Predictive Back）

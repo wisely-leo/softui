@@ -7,7 +7,7 @@
 - 自绘开关 `Switch`、滑块 `Slider`、色相滑块 `ColorSlider`、分段选择 `SegmentedView`
 - 卡片 `Card`、设置行 `Row`、分组标题 `group`、标签栏 `TabBar`
 - 顶栏与页面壳：`scrollingScreen(c, title, onBack)` 自带返回按钮，`headerF(..., left)` 支持左侧控件，`backButton` / `BackButton` 自绘返回按钮
-- **预测返回（Predictive Back）**：`bindBack(view, onBack)` / `bindBack(view, anim, onBack)` 绑定系统返回，Android 14+ 支持随手指进度的过渡动画（默认缩放 + 淡出）；`SoftUi.BackActivity` 提供返回回调栈（`registerBack`，后注册优先）；`edgeToEdge(Activity)` 提供透明系统栏的 edge-to-edge 布局
+- **预测返回（Predictive Back）**：`bindBack(view, onBack)` / `bindBack(view, anim, onBack)` 绑定系统返回，Android 14+ 支持随手指方向和进度水平滑动（左边缘向右滑出 / 右边缘向左滑出，可自定义 `BackAnim`）；`SoftUi.BackActivity` 提供返回回调栈（`registerBack`，后注册优先）；`edgeToEdge(Activity)` 提供透明系统栏的 edge-to-edge 布局
 - 通用控件：`button`（主/次/文字三种样式，可带图标）、`progress` / `ProgressView`、`divider`、`emptyState`、`textarea`（多行文本域）、`LoadingView` / `loading`（旋转加载指示）、`snackbar`（底部提示条，可带动作按钮）、`badge`（角标）、`iconRow`（图标 + 标题/副标题 + 箭头行）
 - 毛玻璃：`StaticGlass` / `LiveGlass` / `GlassView` / `blur()` / `blurBehind()`（RenderEffect，API 31+ 自动启用，低版本自动降级）
 - 对话框与选择器：`infoDialog` / `confirm` / `showPanel`（玻璃面板）/ `colorPickerDialog` / `singleChoiceDialog` / `multiChoiceDialog` / `datePickerDialog` / `timePickerDialog` / `numberPicker`
@@ -110,7 +110,7 @@ implementation project(':SoftUi')
 adb install -r demo/build/outputs/apk/debug/demo-debug.apk
 ```
 
-首页两个入口：**组件示例**（开关/滑块/按钮/进度条/加载中/文本域/角标/图标行/滚轮选择/各类对话框/Snackbar/空状态）与 **设置页业务层示例**（`SettingItem` + `SettingsStore` 自动持久化）。演示 App 继承 `SoftUi.BackActivity` 并在 Manifest 设置 `android:enableOnBackInvokedCallback="true"`，可直接体验预测返回（Android 14+ 随手指进度的缩放/淡出）。
+首页两个入口：**组件示例**（开关/滑块/按钮/进度条/加载中/文本域/角标/图标行/滚轮选择/各类对话框/Snackbar/空状态）与 **设置页业务层示例**（`SettingItem` + `SettingsStore` 自动持久化）。演示 App 继承 `SoftUi.BackActivity` 并在 Manifest 设置 `android:enableOnBackInvokedCallback="true"`，可直接体验预测返回（Android 14+ 跟随手指方向水平滑动，透明窗口露出上一页）。
 
 ## 快速开始
 
@@ -173,7 +173,7 @@ page.refresh();
 > 完整示例见 `demo/src/main/java/io/github/wiselyleo/softui/demo/SettingsDemoActivity.java`。页面只在主线程使用；`dependsOn` 的依赖项会在对应开关变化时自动折叠/展开。
 
 ## 预测返回（Android 14+）
-在 `AndroidManifest.xml` 的 `<application>` 上开启 `android:enableOnBackInvokedCallback="true"`，页面继承 `SoftUi.BackActivity` 并用 `SoftUi.bindBack(view, onBack)` 绑定返回动作即可（`view` detach 时自动注销）；Android 14+ 会随手指进度对目标 view 做缩放 + 淡出过渡，低版本自动走 `onBackPressed`。`SoftUi.edgeToEdge(this)` 可让内容延伸到透明系统栏下，`SettingsPage.Builder.back(...)` 默认也会同步绑定系统返回。
+在 `AndroidManifest.xml` 的 `<application>` 上开启 `android:enableOnBackInvokedCallback="true"`，页面继承 `SoftUi.BackActivity` 并用 `SoftUi.bindBack(view, onBack)` 绑定返回动作即可（`view` detach 时自动注销）；Android 14+ 会随手指方向和进度对目标 view 做水平滑动过渡（左边缘向右滑、右边缘向左滑；demo 的二级页面使用透明窗口主题，滑动时露出上一页），低版本自动走 `onBackPressed`。`SoftUi.edgeToEdge(this)` 可让内容延伸到透明系统栏下，`SettingsPage.Builder.back(...)` 默认也会同步绑定系统返回。
 ```java
 public class DemoActivity extends SoftUi.BackActivity {
     @Override protected void onCreate(Bundle b) {
@@ -232,7 +232,7 @@ public class DemoActivity extends SoftUi.BackActivity {
 | `iconRow(c, icon, title, subtitle, cb)` | 带图标信息行（图标 + 标题/副标题 + 右箭头） |
 | `datePickerDialog(c, y, m, d, DateCb)` / `timePickerDialog(c, h, m, is24h, TimeCb)` / `numberPicker(c, min, max, value, IntCb)` | 日期 / 时间 / 滚轮数字选择器 |
 | `edgeToEdge(Activity)` | 沉浸式 edge-to-edge（透明系统栏、深浅色系统栏图标自适配） |
-| `bindBack(view, cb)` / `bindBack(view, BackAnim, cb)` | 绑定系统返回（Android 14+ 带预测返回进度动画，默认缩放 + 淡出），返回 `BackHandle`（view detach 自动注销） |
+| `bindBack(view, cb)` / `bindBack(view, BackAnim, cb)` | 绑定系统返回（Android 14+ 带预测返回进度动画，默认随手势方向水平滑动），返回 `BackHandle`（view detach 自动注销） |
 | `SoftUi.BackActivity`（基类） | 继承后可用 `registerBack(cb[, anim])` 注册返回回调栈（后注册优先），低版本走 `onBackPressed` |
 | `dp` / `measureContentHeight` / `statusBarH` / `navBarH` | 尺寸工具 |
 | `markPressable` / `pressFeedback` / `markRowGroup` | 按压反馈 |
@@ -262,6 +262,7 @@ SoftUi.setLogSink(new SoftUi.LogSink() {
 - 如需与 ColorOS Blur Enhance 设置页对接（SharedPreferences `blur_enhance`、`/data/local/tmp/ColorOSBlurEnhance/blur.conf`、广播 `com.wiselyleo.blurenhance.SETCONF`），参考原仓库的 `SettingsStore.java`
 
 ## 版本
+- **v1.3.1** — 修复：对话框列表项按压反馈左右未铺满；预测返回默认过渡改为随手指方向的水平滑动（支持左右边缘），演示 App 二级页使用透明窗口以露出上一页（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.0** — 预测返回支持（`bindBack` / `BackActivity` / `BackAnim` / `edgeToEdge`）、组件补齐（`textarea`、`loading`、`snackbar`、`badge`、`iconRow`、日期/时间/数字选择器、带图标按钮）、`SettingsPage.Builder.systemBack`、新增可直接安装的演示 App（`:demo` 模块）（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.2.0** — 通用组件补齐：顶栏返回按钮（`backButton` / `scrollingScreen(..., onBack)` / `headerF(..., left)`）、`button`、`progress`、`divider`、`emptyState`、单选/多选对话框，`SettingsPage.Builder.back(...)`（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.1.0** — 可维护性：新增设置页业务层（`settings` 包）、JUnit 单元测试、滑块数值标签同步（详见 [CHANGELOG.md](CHANGELOG.md)）

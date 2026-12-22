@@ -26,7 +26,7 @@ public class SoftUiDemoActivity extends SoftUi.BackActivity {
 
         // 页面壳：毛玻璃顶栏 + 返回按钮
         View page = SoftUi.scrollingScreen(this, "组件示例", this::finish);
-        // 系统返回 / 预测返回手势与返回按钮同一行为（Android 14+ 带缩放过渡）
+        // 系统返回 / 预测返回手势与返回按钮同一行为（Android 14+ 跟手水平滑动）
         SoftUi.bindBack(page, this::finish);
         LinearLayout root = SoftUi.contentOf(page);
         if (root == null) return;

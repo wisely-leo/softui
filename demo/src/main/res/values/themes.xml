@@ -4,4 +4,10 @@
         <item name="android:windowBackground">@android:color/white</item>
         <item name="android:colorAccent">@color/accent</item>
     </style>
+
+    <!-- 二级页面：透明窗口，预测返回滑动时露出上一页 -->
+    <style name="SecondaryTheme" parent="AppTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
 </resources>

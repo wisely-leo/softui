@@ -326,14 +326,17 @@ public final class SoftUi {
                                    Integer groupFill) {
         if (v == null) return;
         final Context c = v.getContext();
-        final int ex = dp(c, PAD);
+        final int[] hEx = pressHorizontalInsets(v);
+        final int exL = hEx[0];
+        final int exR = hEx[1];
         final int topEx = roundTop ? dp(c, PAD / 2f) : 0;
         final int botEx = roundBottom ? dp(c, PAD / 2f) : 0;
         final float rt = roundTop ? PRESS_RADIUS : 0f;
         final float rb = roundBottom ? PRESS_RADIUS : 0f;
         Integer rowFill = getPressFill(v);
         final int fill = rowFill != null ? rowFill : (groupFill != null ? groupFill : defaultPressFill());
-        final int cacheKey = fill * 31 * 31 + (int) (rt * 7) * 31 + (int) (rb * 7);
+        final int cacheKey = ((fill * 31 + exL) * 31 + exR) * 31
+                + (int) (rt * 7) * 31 + (int) (rb * 7);
         Object last = v.getTag(TAG_PRESS_FEEDBACK);
         if (last instanceof Integer && ((Integer) last) == cacheKey
                 && v.getBackground() != null) {
@@ -344,17 +347,32 @@ public final class SoftUi {
         android.graphics.drawable.StateListDrawable sl =
                 new android.graphics.drawable.StateListDrawable();
         sl.addState(new int[]{android.R.attr.state_pressed},
-                inset(pressShape(c, fill, rt, rb), -ex, -topEx, -ex, -botEx));
+                inset(pressShape(c, fill, rt, rb), -exL, -topEx, -exR, -botEx));
         sl.addState(new int[]{android.R.attr.state_focused},
-                inset(pressShape(c, fill, rt, rb), -ex, -topEx, -ex, -botEx));
+                inset(pressShape(c, fill, rt, rb), -exL, -topEx, -exR, -botEx));
         sl.addState(new int[]{},
-                inset(pressShape(c, 0x00000000, rt, rb), -ex, -topEx, -ex, -botEx));
+                inset(pressShape(c, 0x00000000, rt, rb), -exL, -topEx, -exR, -botEx));
         v.setBackground(sl);
         v.setTag(TAG_PRESS_FEEDBACK, cacheKey);
         v.setClickable(true);
         v.setFocusable(true);
     }
 
+    /** 取视图所在容器（对话框 inner / Card inner 等）的水平内边距，让按压反馈左右铺满。 */
+    private static int[] pressHorizontalInsets(View v) {
+        int fb = dp(v.getContext(), PAD);
+        android.view.ViewParent p = v.getParent();
+        int guard = 0;
+        while (p instanceof android.view.ViewGroup && guard++ < 8) {
+            android.view.ViewGroup g = (android.view.ViewGroup) p;
+            int l = g.getPaddingLeft(), r = g.getPaddingRight();
+            if (l > 0 || r > 0) {
+                return new int[]{ l > 0 ? l : fb, r > 0 ? r : fb };
+            }
+            p = g.getParent();
+        }
+        return new int[]{ fb, fb };
+    }
     public static void pressFeedback(View v) {
         markPressable(v);
         applyPressFeedback(v, true, true);
@@ -2168,6 +2186,19 @@ public final class SoftUi {
         final String s = on ? "✓" : "";
         mark.setText(s);
     }
+    /** 对话框列表行按组应用按压反馈：首行圆上角、末行圆下角，左右铺满到面板边缘。 */
+    private static void applyDialogRowsPressGroup(final LinearLayout inner,
+                                                   final java.util.List<View> rows) {
+        if (inner != null) {
+            inner.setClipChildren(false);
+            inner.setClipToPadding(false);
+        }
+        final int n = rows.size();
+        for (int i = 0; i < n; i++) {
+            View r = rows.get(i);
+            if (isPressable(r)) applyPressFeedback(r, i == 0, i == n - 1, null);
+        }
+    }
     /** 单选列表对话框：点击一项即回传下标并关闭。 */
     public static void singleChoiceDialog(final View anchor, String title,
                                           final String[] items, final int checked,
@@ -2177,6 +2208,7 @@ public final class SoftUi {
             @Override public void build(ViewGroup host, final Context ctx,
                                         final LinearLayout inner, android.widget.FrameLayout panel,
                                         final Runnable dismiss) {
+                final java.util.ArrayList<View> rows = new java.util.ArrayList<>();
                 for (int i = 0; i < items.length; i++) {
                     final int idx = i;
                     final TextView mark = text(ctx, "", BODY_SIZE + 2f, ACCENT);
@@ -2192,7 +2224,9 @@ public final class SoftUi {
                     inner.addView(row, new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT));
+                    rows.add(row);
                 }
+                applyDialogRowsPressGroup(inner, rows);
             }
         });
     }
@@ -2209,6 +2243,7 @@ public final class SoftUi {
             @Override public void build(ViewGroup host, final Context ctx,
                                         final LinearLayout inner, android.widget.FrameLayout panel,
                                         final Runnable dismiss) {
+                final java.util.ArrayList<View> rows = new java.util.ArrayList<>();
                 for (int i = 0; i < items.length; i++) {
                     final int idx = i;
                     final TextView mark = text(ctx, "", BODY_SIZE + 2f, ACCENT);
@@ -2222,7 +2257,9 @@ public final class SoftUi {
                     inner.addView(row, new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT));
+                    rows.add(row);
                 }
+                applyDialogRowsPressGroup(inner, rows);
                 addDialogButtons(ctx, inner, sDialogCancelLabel, sDialogOkLabel, dismiss,
                         null,
                         () -> {
@@ -2346,6 +2383,8 @@ public final class SoftUi {
             inner.setOrientation(LinearLayout.VERTICAL);
             int pad = dp(ctx, PAD + 6f);
             inner.setPadding(pad, pad, pad, pad);
+            inner.setClipChildren(false);
+            inner.setClipToPadding(false);
             if (title != null && title.length() > 0) {
                 TextView tvT = text(ctx, title, BODY_SIZE + 2f, TEXT_PRIMARY);
                 tvT.setTypeface(tvT.getTypeface(), android.graphics.Typeface.BOLD);
@@ -3324,8 +3363,13 @@ public final class SoftUi {
     public interface BackAnim {
         void onBackStarted();
         void onBackProgressed(float progress);
+        /** API 34+ 带滑动边缘（0=左边缘向右滑，1=右边缘向左滑）；默认忽略边缘。 */
+        default void onBackStarted(int swipeEdge) { onBackStarted(); }
+        default void onBackProgressed(float progress, int swipeEdge) {
+            onBackProgressed(progress);
+        }
         void onBackCancelled();
-        /** 手势完成、即将执行返回动作；实现应在此复位过渡状态。 */
+        /** 手势完成、即将执行返回动作。 */
         void onBackInvoked();
     }
 
@@ -3405,10 +3449,10 @@ public final class SoftUi {
                 final android.window.OnBackAnimationCallback cb =
                         new android.window.OnBackAnimationCallback() {
                             @Override public void onBackStarted(android.window.BackEvent e) {
-                                if (anim != null) anim.onBackStarted();
+                                if (anim != null) anim.onBackStarted(e.getSwipeEdge());
                             }
                             @Override public void onBackProgressed(android.window.BackEvent e) {
-                                if (anim != null) anim.onBackProgressed(e.getProgress());
+                                if (anim != null) anim.onBackProgressed(e.getProgress(), e.getSwipeEdge());
                             }
                             @Override public void onBackCancelled() {
                                 if (anim != null) anim.onBackCancelled();
@@ -3442,25 +3486,46 @@ public final class SoftUi {
         }
     }
 
-    /** 默认预测返回过渡：轻微缩小 + 淡出，完成 / 取消时复位。 */
+    /** 默认预测返回过渡：跟随手势方向水平滑动（左边缘向右滑出 / 右边缘向左滑出）。 */
     private static BackAnim viewBackAnim(final View v) {
         return new BackAnim() {
+            /** BackEvent.EDGE_LEFT=0，EDGE_RIGHT=1。 */
+            private int edge = 0;
+            @Override public void onBackStarted(int swipeEdge) {
+                edge = swipeEdge;
+                onBackStarted();
+            }
+            @Override public void onBackProgressed(float progress, int swipeEdge) {
+                edge = swipeEdge;
+                onBackProgressed(progress);
+            }
             @Override public void onBackStarted() {
-                v.setPivotX(v.getWidth() / 2f);
-                v.setPivotY(v.getHeight() / 2f);
-            }
-            @Override public void onBackProgressed(float progress) {
-                float p = Math.max(0f, Math.min(1f, progress));
-                v.setScaleX(1f - 0.08f * p);
-                v.setScaleY(1f - 0.08f * p);
-                v.setAlpha(1f - 0.35f * p);
-            }
-            @Override public void onBackCancelled() { reset(); }
-            @Override public void onBackInvoked() { reset(); }
-            private void reset() {
+                v.animate().cancel();
                 v.setScaleX(1f);
                 v.setScaleY(1f);
                 v.setAlpha(1f);
+                v.setTranslationX(0f);
+            }
+            @Override public void onBackProgressed(float progress) {
+                float p = Math.max(0f, Math.min(1f, progress));
+                int w = v.getWidth();
+                if (w <= 0) w = v.getResources().getDisplayMetrics().widthPixels;
+                float dir = (edge == 1) ? -1f : 1f;
+                v.setTranslationX(dir * w * p);
+            }
+            @Override public void onBackCancelled() { animateBack(); }
+            @Override public void onBackInvoked() {
+                // 若回调里 finish() 了，保持滑出位置直到窗口消失；否则回到原位。
+                v.post(() -> {
+                    android.app.Activity a = findActivity(v.getContext());
+                    if (a != null && (a.isFinishing() || a.isDestroyed())) return;
+                    if (v.isAttachedToWindow()) animateBack();
+                });
+            }
+            private void animateBack() {
+                v.animate().translationX(0f).setDuration(180)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                        .start();
             }
         };
     }
@@ -3468,7 +3533,7 @@ public final class SoftUi {
     /**
      * 带预测返回（Predictive Back）支持的 Activity 基类（不依赖 AndroidX）。
      * API 33+ 通过 OnBackInvokedDispatcher 接管系统返回，API 34+ 接收手势进度并对内容做
-     * 缩小 / 淡出过渡；API &lt; 33 走 onBackPressed()。
+     * 水平跟手滑动过渡；API &lt; 33 走 onBackPressed()。
      * 需在 AndroidManifest 的 application 上设置 android:enableOnBackInvokedCallback="true"。
      */
     public static class BackActivity extends android.app.Activity {
@@ -3515,12 +3580,14 @@ public final class SoftUi {
                             new android.window.OnBackAnimationCallback() {
                                 @Override public void onBackStarted(android.window.BackEvent e) {
                                     BackEntry en = topEntry();
-                                    if (en != null && en.anim != null) en.anim.onBackStarted();
+                                    if (en != null && en.anim != null) {
+                                        en.anim.onBackStarted(e.getSwipeEdge());
+                                    }
                                 }
                                 @Override public void onBackProgressed(android.window.BackEvent e) {
                                     BackEntry en = topEntry();
                                     if (en != null && en.anim != null) {
-                                        en.anim.onBackProgressed(e.getProgress());
+                                        en.anim.onBackProgressed(e.getProgress(), e.getSwipeEdge());
                                     }
                                 }
                                 @Override public void onBackCancelled() {
