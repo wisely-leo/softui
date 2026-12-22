@@ -238,7 +238,10 @@ public class SettingsDemoActivity extends SoftUi.BackActivity {
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "v1.3.9\n"
+    private static final String CHANGELOG = "v1.3.10\n"
+            + "· 按钮彩色毛玻璃更通透，保留按压反馈，文字按钮也可毛玻璃化\n"
+            + "· 文本输入框 / 文本域圆角与其它控件对齐\n"
+            + "v1.3.9\n"
             + "· 带重点色的控件改为对应颜色的彩色毛玻璃\n"
             + "· 按钮圆角与 Card 等控件统一（RADIUS）\n"
             + "v1.3.8\n"

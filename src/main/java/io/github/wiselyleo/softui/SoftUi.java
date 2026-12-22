@@ -107,8 +107,8 @@ public final class SoftUi {
     public static float GLASS_BLUR_DP = 30f;
     /** 控件毛玻璃保留原背景色的不透明度系数（0-1）。 */
     public static float GLASS_FILL_ALPHA = 0.62f;
-    /** 控件毛玻璃带重点色（强调色 / 彩色填充）时的着色不透明度系数（0-1）。 */
-    public static float GLASS_ACCENT_ALPHA = 0.72f;
+    /** 控件毛玻璃带重点色（强调色 / 彩色填充）时的着色不透明度系数（0-1）。半透明才能透出模糊底图。 */
+    public static float GLASS_ACCENT_ALPHA = 0.5f;
     public static float HEADER_BLUR   = 30f;
     public static float HEADER_H      = 76f;
     public static float HEADER_GAP    = 12f;
@@ -1149,7 +1149,7 @@ public final class SoftUi {
         et.setTextColor(TEXT_PRIMARY);
         et.setSingleLine(true);
         et.setHintTextColor(TEXT_SECONDARY);
-        et.setBackground(roundRect(INPUT_FILL, 12f, ACCENT, 1.6f, ctx));
+        et.setBackground(roundRect(INPUT_FILL, RADIUS, ACCENT, 1.6f, ctx));
         int ep = dp(ctx, 14f);
         et.setPadding(ep, ep, ep, ep);
         et.setHighlightColor(ACCENT & 0x33FFFFFF);
@@ -1167,7 +1167,7 @@ public final class SoftUi {
     public static android.widget.EditText textarea(Context c, String hint, String value,
                                                    int minLines, final OnInput onInput) {
         final android.widget.EditText et = new android.widget.EditText(c);
-        et.setBackground(roundRect(INPUT_FILL, 12f, ACCENT, 1.6f, c));
+        et.setBackground(roundRect(INPUT_FILL, RADIUS, ACCENT, 1.6f, c));
         int ep = dp(c, 12f);
         et.setPadding(ep, ep, ep, ep);
         et.setTextSize(TypedValue.COMPLEX_UNIT_SP, BODY_SIZE);
@@ -1613,13 +1613,14 @@ public final class SoftUi {
         android.graphics.drawable.GradientDrawable shape = baseShape(bg);
         if (shape == null) return v;
         int fill = shapeFill(shape);
-        if ((fill >>> 24) == 0) return v;
+        int accent = accentColorOf(v, fill);
+        if ((fill >>> 24) == 0 && accent == 0) return v;
         float density = c.getResources().getDisplayMetrics().density;
         float cornerPx = Math.max(0f, shape.getCornerRadius());
         float cornerDp = density > 0f ? cornerPx / density : 0f;
         float radiusDp = blurDp > 0f ? blurDp : GLASS_BLUR_DP;
         // 带重点色（强调色填充 / 强调色文字）的控件 → 对应颜色的彩色毛玻璃；其余保持中性毛玻璃
-        int tint = glassTint(fill, accentColorOf(v, fill));
+        int tint = glassTint(fill, accent);
         if (v instanceof Card) {
             ((Card) v).enableGlass(radiusDp, tint);
             try { v.setTag(GLASS_TAG, Boolean.TRUE); } catch (Throwable ignored) {}
@@ -1649,7 +1650,10 @@ public final class SoftUi {
         box.addView(g, new android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
-        v.setBackground(null);
+        // 有按压态的控件（按钮等）背景只保留按压层，毛玻璃化后仍有点击反馈
+        v.setBackground(bg != null && bg.isStateful()
+                ? glassPressOverlay(c, cornerDp) : null);
+        try { v.setTag(GLASS_TAG, Boolean.TRUE); } catch (Throwable ignored) {}
         int iw = (oldLp == null || oldLp.width == 0
                 || oldLp.width == ViewGroup.LayoutParams.MATCH_PARENT)
                 ? ViewGroup.LayoutParams.MATCH_PARENT : oldLp.width;
@@ -1718,6 +1722,17 @@ public final class SoftUi {
         if (accent != 0) return withAlpha(accent, GLASS_ACCENT_ALPHA);
         return withAlpha(fill, GLASS_FILL_ALPHA);
     }
+    /** 毛玻璃化后保留按压反馈：透明状态图，按下时叠一层按压色（圆角与原控件一致）。 */
+    static android.graphics.drawable.Drawable glassPressOverlay(Context c, float cornerDp) {
+        android.graphics.drawable.StateListDrawable sl =
+                new android.graphics.drawable.StateListDrawable();
+        sl.addState(new int[]{-android.R.attr.state_enabled},
+                roundRect(0x00000000, cornerDp, c));
+        sl.addState(new int[]{android.R.attr.state_pressed},
+                roundRect(defaultPressFill(), cornerDp, c));
+        sl.addState(new int[]{}, roundRect(0x00000000, cornerDp, c));
+        return sl;
+    }
     static boolean hasGlassableBg(View v) {
         if (v == null) return false;
         if (v instanceof BackdropView || v instanceof GlassView) return false;
@@ -1728,7 +1743,9 @@ public final class SoftUi {
                 && !(bg instanceof android.graphics.drawable.StateListDrawable)) return false;
         android.graphics.drawable.GradientDrawable shape = baseShape(bg);
         if (shape == null) return false;
-        return (shapeFill(shape) >>> 24) != 0;
+        if ((shapeFill(shape) >>> 24) != 0) return true;
+        // 背景透明但带重点色文字的控件（文字按钮）也能毛玻璃化
+        return accentColorOf(v, 0) != 0;
     }
 
     static android.graphics.drawable.GradientDrawable baseShape(

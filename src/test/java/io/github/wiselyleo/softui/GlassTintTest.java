@@ -35,12 +35,13 @@ public class GlassTintTest {
         assertTrue(SoftUi.isAccentColor(0x33007AFF));  // 20% 以上开始算
     }
 
-    @Test public void accentTintKeepsHueAndIsStrongerThanNeutral() {
+    @Test public void accentTintKeepsHueAndIsTranslucent() {
         int tint = SoftUi.glassTint(0xFFFFFFFF, 0xFF007AFF);
         assertEquals(0x007AFF, tint & 0x00FFFFFF);      // 色相来自重点色
         int accentA = tint >>> 24;
-        int normalA = SoftUi.glassTint(0xFFFFFFFF, 0) >>> 24;
-        assertTrue("强调色毛玻璃更实: " + accentA + " vs " + normalA, accentA > normalA);
+        int expect = (int) (255 * SoftUi.GLASS_ACCENT_ALPHA + 0.5f);
+        assertEquals(expect, accentA);
+        assertTrue("彩色毛玻璃要半透明才能透出模糊底图: " + accentA, accentA < 200);
     }
 
     @Test public void neutralTintUsesFillColor() {
