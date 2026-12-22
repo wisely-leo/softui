@@ -1,5 +1,16 @@
 # Changelog
-
+## v1.1.0
+设置页业务层与可维护性改进（不改变既有组件行为）：
+### 新增：设置页业务层（`io.github.wiselyleo.softui.settings`）
+- `SettingItem`：声明式设置项模型（`toggle` / `slider` / `segment` / `text` / `action`），支持 `group(...)`、`dependsOn(key, expected)`、`hint(...)`、`unit(...)`
+- `SettingsStore`：类型化持久化封装（`SharedPreferences` 或内存实现），支持默认值、`isDefault`、`reset` / `resetAll`、`addOnChange` 监听，类型不符的写入自动忽略
+- `SettingsPage`：设置页渲染器，按 `group` 自动组成卡片、按 `dependsOn` 折叠显示、改动实时写入 store；`refresh()` 从 store 回灌界面，`Builder.buildPage()` 返回可复用页面实例
+- `package-info.java` 与 `example/SettingsDemoActivity.java` 示例
+### 可维护性
+- 新增纯 JVM 单元测试（JUnit 4.13.2）：`SettingItemTest`（12 项）、`SettingsStoreTest`（14 项）；`./gradlew testDebugUnitTest`
+- `SoftUi` 新增 `findSegmentedView` / `setSegmentSelected`，`SegmentedView` 新增 `setSelectedImmediate`
+- `Slider` 持有数值标签引用：`setRowValue` 等程序化改值后右侧数值文本同步更新
+- README 补充设置页业务层说明、目录结构与 API 表
 ## v1.0.1
 
 规范化（不改变既有行为）：

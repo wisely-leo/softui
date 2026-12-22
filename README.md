@@ -1,11 +1,9 @@
 # SoftUi
-
-从 [ColorOS_Blur_Enhance](https://github.com/wisely-leo/ColorOS_Blur_Enhance) 抽离出来的单文件 Android UI 组件库（Soft 风格设置界面组件）。
-**零第三方依赖**（只用 Android SDK），可直接拷贝或作为子模块被其他项目引用。
-
+从 [ColorOS_Blur_Enhance](https://github.com/wisely-leo/ColorOS_Blur_Enhance) 抽离出来的单文件 Android UI 组件库（Soft 风格设置界面组件），并附带一套通用的设置页业务层。
+**零第三方依赖**（运行期只用 Android SDK；单元测试用 JUnit 4），可直接拷贝或作为子模块被其他项目引用。
 ## 特性
-
-- 单文件：`io.github.wiselyleo.softui.SoftUi`（约 2900 行，无分包）
+- 单文件：`io.github.wiselyleo.softui.SoftUi`（约 2900 行，核心 UI 不拆包）
+- 可选设置页业务层（`io.github.wiselyleo.softui.settings`）：声明式 `SettingItem` + 持久化 `SettingsStore` + 渲染器 `SettingsPage`，键名/默认值/分组/依赖全由调用方声明，不绑定任何具体 App
 - 自绘开关 `Switch`、滑块 `Slider`、色相滑块 `ColorSlider`、分段选择 `SegmentedView`
 - 卡片 `Card`、设置行 `Row`、分组标题 `group`、标签栏 `TabBar`
 - 毛玻璃：`StaticGlass` / `LiveGlass` / `GlassView` / `blur()` / `blurBehind()`（RenderEffect，API 31+ 自动启用，低版本自动降级）
@@ -31,8 +29,18 @@ SoftUi/
 ├── src/main/AndroidManifest.xml
 ├── src/main/java/io/github/wiselyleo/softui/
 │   ├── SoftUi.java        # 组件库本体（单文件）
-│   └── package-info.java
-├── example/SoftUiDemoActivity.java   # 示例页面（可直接运行的骨架）
+│   ├── package-info.java
+│   └── settings/          # 可选：通用设置页业务层
+│       ├── SettingItem.java    # 设置项声明（开关/滑块/分段/文本/动作）
+│       ├── SettingsStore.java  # 类型化持久化 + 默认值 + 变更监听
+│       ├── SettingsPage.java   # 渲染器：分组卡片 + 依赖折叠 + 自动绑定
+│       └── package-info.java
+├── src/test/java/io/github/wiselyleo/softui/settings/   # 纯 JVM 单元测试（JUnit 4）
+│   ├── SettingItemTest.java
+│   └── SettingsStoreTest.java
+├── example/
+│   ├── SoftUiDemoActivity.java       # 组件示例（可直接运行的骨架）
+│   └── SettingsDemoActivity.java     # 设置页业务层示例
 ├── CHANGELOG.md
 ├── LICENSE
 └── README.md
@@ -65,8 +73,9 @@ android {
 仓库已自带 Android Library 的 Gradle 构建（AGP 9.5.3，compileSdk 37，minSdk 26），可直接用 Android Studio 打开，或命令行构建：
 
 ```bash
-./gradlew assembleRelease   # 产物：build/outputs/aar/SoftUi-release.aar
-./gradlew lintRelease       # Android Lint 静态检查
+./gradlew assembleRelease    # 产物：build/outputs/aar/SoftUi-release.aar
+./gradlew lintRelease        # Android Lint 静态检查
+./gradlew testDebugUnitTest  # 单元测试（JUnit 4，纯 JVM）
 ```
 
 在你的工程中引用：
@@ -108,6 +117,38 @@ root.addView(SoftUi.segmentRow(this, "模式",
 setContentView(sv);
 ```
 
+## 设置页业务层（可选）
+
+`io.github.wiselyleo.softui.settings` 提供与具体 App 解耦的设置页骨架，三层职责清晰：
+
+| 类 | 职责 |
+|---|---|
+| `SettingItem` | 声明一条设置项：`toggle` / `slider` / `segment` / `text` / `action`，可链式 `group(...)`、`dependsOn(key, expected)`、`unit(...)`、`hint(...)` |
+| `SettingsStore` | 基于 `SharedPreferences` 的类型化读写（`getBool` / `setFloat` / `getString` …），支持默认值、`isDefault`、`reset` / `resetAll`、`addOnChange` 监听；**无参构造为内存实现**（不落盘，便于单测或预览） |
+| `SettingsPage` | 把 `SettingItem` 列表渲染为 SoftUi 页面：按 `group` 自动分组卡片、`dependsOn` 自动折叠、改动实时写入 store、`refresh()` 从 store 回灌界面（如“恢复默认”之后） |
+
+```java
+SettingsStore store = new SettingsStore(this, "my_settings");
+
+SettingsPage page = SettingsPage.builder(this, "设置", store)
+        .add(SettingItem.toggle("enable", "启用", true).group("通用"))
+        .add(SettingItem.slider("level", "强度", 50f, 0f, 100f, 5f, "%").group("通用"))
+        .add(SettingItem.segment("mode", "模式", 1, "省电", "均衡", "性能").group("高级"))
+        .add(SettingItem.slider("timeout", "超时", 30f, 5f, 120f, 5f, "s")
+                .group("高级").dependsOn("enable", true))
+        .add(SettingItem.text("name", "名称", "", "输入名称").group("高级"))
+        .listener(key -> { /* 某项修改后回调（已写入 store） */ })
+        .buildPage();
+
+setContentView(page.root());
+
+// 需要时可从 store 重新同步界面（例如恢复默认值之后）
+store.resetAll();
+page.refresh();
+```
+
+> 完整示例见 `example/SettingsDemoActivity.java`。页面只在主线程使用；`dependsOn` 的依赖项会在对应开关变化时自动折叠/展开。
+
 ## 组件一览
 
 ### 控件（可单独 new）
@@ -138,6 +179,8 @@ setContentView(sv);
 | `dp` / `measureContentHeight` / `statusBarH` / `navBarH` | 尺寸工具 |
 | `markPressable` / `pressFeedback` / `markRowGroup` | 按压反馈 |
 | `blur(view, radius)` / `blurBehind(...)` / `clearBackdrop()` / `GlassSyncUnhook()` | 模糊与背景玻璃 |
+| `setToggleChecked(row, v)` / `setRowValue(row, v)` / `setSegmentSelected(row, i)` | 程序化设置行内控件值（滑块会同步更新右侧数值标签） |
+| `findSwitchView` / `findSlider` / `findSegmentedView` / `findEditText` | 在行/容器内查找对应控件 |
 | `setLogSink(LogSink)` | 注入日志实现（可选） |
 | `setDialogLabels(ok, cancel, close)` | 配置内置对话框默认按钮文案（本地化，可选） |
 
@@ -157,10 +200,11 @@ SoftUi.setLogSink(new SoftUi.LogSink() {
 ## 与原仓库的关系
 
 - 原仓库 [ColorOS_Blur_Enhance](https://github.com/wisely-leo/ColorOS_Blur_Enhance) 保持不动
-- 本仓库只包含 UI 组件（`SoftUi.java`），不含设置页业务（`SettingsActivity` / `SettingsStore` / `Adb` 等）与 LSPosed hook 代码
+- 本仓库包含通用 UI 组件（`SoftUi.java`）与通用设置页业务层（`settings` 包，只提供声明式骨架）；原仓库的 `SettingsActivity` / `SettingsStore` / `Adb` 等 App 专用业务与 LSPosed hook 代码不在本仓库
 - 如需与 ColorOS Blur Enhance 设置页对接（SharedPreferences `blur_enhance`、`/data/local/tmp/ColorOSBlurEnhance/blur.conf`、广播 `com.wiselyleo.blurenhance.SETCONF`），参考原仓库的 `SettingsStore.java`
 
 ## 版本
 
+- **v1.1.0** — 可维护性：新增设置页业务层（`settings` 包）、JUnit 单元测试、滑块数值标签同步（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.0.1** — 规范化：Gradle 构建 / Lint 修复 / 无障碍 / 可配置对话框文案（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.0.0** — 初始抽离自 ColorOS_Blur_Enhance v47.2（commit `0be499f`）：包名改为 `io.github.wiselyleo.softui`，解耦宿主日志依赖

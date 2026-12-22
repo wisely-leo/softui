@@ -611,8 +611,21 @@ public final class SoftUi {
             setClickable(true);
             touchSlop = android.view.ViewConfiguration.get(c).getScaledTouchSlop();
         }
+        private TextView valueLabel = null;
+        private String valueLabelUnit = "";
+        void attachValueLabel(TextView label, String unit) {
+            valueLabel = label;
+            valueLabelUnit = unit == null ? "" : unit;
+        }
+        private void refreshLabel() {
+            if (valueLabel == null) return;
+            final String label = fmt(value) + valueLabelUnit;
+            valueLabel.setText(label);
+        }
+        public float getValue() { return value; }
         public void setValue(float v) {
             value = snapValue(v);
+            refreshLabel();
             invalidate();
         }
         public Slider setStep(float step) {
@@ -721,6 +734,7 @@ public final class SoftUi {
             float frac = (right > left) ? (x - left) / (right - left) : 0f;
             frac = Math.max(0f, Math.min(1f, frac));
             value = snapValue(min + (max - min) * frac);
+            refreshLabel();
             invalidate();
             if (cb != null) cb.onChange(value);
         }
@@ -1086,6 +1100,22 @@ public final class SoftUi {
             }
         }
         return null;
+    }
+    public static SegmentedView findSegmentedView(View root) {
+        if (root instanceof SegmentedView) return (SegmentedView) root;
+        if (root instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) root;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                SegmentedView s = findSegmentedView(g.getChildAt(i));
+                if (s != null) return s;
+            }
+        }
+        return null;
+    }
+    public static void setSegmentSelected(View row, int index) {
+        if (row == null) return;
+        SegmentedView s = findSegmentedView(row);
+        if (s != null) s.setSelectedImmediate(index);
     }
 
     public static void setRowEnabled(View row, boolean enabled) {
@@ -2182,6 +2212,14 @@ public final class SoftUi {
             this.cb = cb;
             setClickable(true);
         }
+        /** 立即设置选中项（无动画、不触发回调），用于从数据源刷新界面。 */
+        public void setSelectedImmediate(int idx) {
+            if (idx < 0 || idx >= labels.length) return;
+            if (animator != null) { animator.cancel(); animator = null; }
+            selected = idx;
+            anim = idx;
+            invalidate();
+        }
         @Override protected void onMeasure(int w, int h) {
             setMeasuredDimension(getLayoutParams() != null && getLayoutParams().width > 0
                     ? getLayoutParams().width : dp(getContext(), 192f),
@@ -2694,21 +2732,16 @@ public final class SoftUi {
                               float min, float max, final String unit,
                               final float step, Slider.OnChange cb) {
         LinearLayout right = hRow(c);
-        final TextView val = text(c, fmt(value) + (unit == null ? "" : unit),
+        final Slider sl = new Slider(c, value, min, max);
+        if (step > 0f) sl.setStep(step);
+        final TextView val = text(c, fmt(sl.getValue()) + (unit == null ? "" : unit),
                 SUB_SIZE, TEXT_SECONDARY);
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         vlp.rightMargin = dp(c, 8);
         right.addView(val, vlp);
-        final Slider sl = new Slider(c, value, min, max);
-        if (step > 0f) sl.setStep(step);
-        sl.setOnChange(new Slider.OnChange() {
-            @Override public void onChange(float v) {
-                final String label = fmt(v) + (unit == null ? "" : unit);
-                val.setText(label);
-                if (cb != null) cb.onChange(v);
-            }
-        });
+        sl.attachValueLabel(val, unit);
+        sl.setOnChange(cb);
         right.addView(sl);
         Row row = new Row(c, title, right, false);
 
