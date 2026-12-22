@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 白色软卡片 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M40,38 L68,38 A10,10 0 0,1 78,48 L78,60 A10,10 0 0,1 68,70 L40,70 A10,10 0 0,1 30,60 L30,48 A10,10 0 0,1 40,38 Z" />
+    <!-- 蓝色开关圆点 -->
+    <path
+        android:fillColor="#007AFF"
+        android:pathData="M68,54 m-7,0 a7,7 0 1,1 14,0 a7,7 0 1,1 -14,0" />
+    <!-- 左侧两条短横线 -->
+    <path
+        android:fillColor="#007AFF"
+        android:pathData="M40,48 h12 v4 h-12 z" />
+    <path
+        android:fillColor="#007AFF"
+        android:pathData="M40,56 h8 v4 h-8 z" />
+</vector>

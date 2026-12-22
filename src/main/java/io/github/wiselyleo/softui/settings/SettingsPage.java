@@ -69,6 +69,8 @@ public final class SettingsPage {
     private View root;
     /** 可选：顶栏返回按钮回调。 */
     private SoftUi.OnClick backCallback;
+    /** 是否把系统返回 / 预测返回手势也绑定到 backCallback（默认 true）。 */
+    private boolean systemBack = true;
     /** refresh() 期间置 true：忽略控件回调写回与监听通知。 */
     private boolean refreshing = false;
 
@@ -131,9 +133,19 @@ public final class SettingsPage {
             return this;
         }
 
-        /** 可选：在顶栏左侧显示返回按钮，点击时回调（例如 finish()）。 */
+        /**
+         * 可选：在顶栏左侧显示返回按钮，点击时回调（例如 finish()）。
+         * 同时默认把系统返回 / 预测返回手势（Android 13+）也绑定到该回调；可用
+         * {@link #systemBack(boolean)} 关闭。
+         */
         public Builder back(SoftUi.OnClick onBack) {
             page.backCallback = onBack;
+            return this;
+        }
+
+        /** 是否把系统返回 / 预测返回手势绑定到 {@link #back(SoftUi.OnClick)} 的回调（默认 true）。 */
+        public Builder systemBack(boolean enabled) {
+            page.systemBack = enabled;
             return this;
         }
 
@@ -161,6 +173,10 @@ public final class SettingsPage {
         final View shell = backCallback != null
                 ? SoftUi.scrollingScreen(context, title, backCallback)
                 : SoftUi.scrollingScreen(context, title);
+        if (backCallback != null && systemBack) {
+            // 系统返回 / 预测返回手势与顶栏返回按钮保持同一行为；detach 时自动注销
+            SoftUi.bindBack(shell, backCallback);
+        }
         final LinearLayout content = SoftUi.contentOf(shell);
         root = shell;
         if (content == null) return shell;

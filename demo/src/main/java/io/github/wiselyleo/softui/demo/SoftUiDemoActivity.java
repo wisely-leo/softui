@@ -1,0 +1,145 @@
+/*
+ * SoftUi demo app
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package io.github.wiselyleo.softui.demo;
+
+import android.graphics.drawable.Drawable;
+import android.os.Bundle;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import io.github.wiselyleo.softui.SoftUi;
+
+/**
+ * 组件示例：展示 SoftUi 的常用组件与预测返回支持。
+ */
+public class SoftUiDemoActivity extends SoftUi.BackActivity {
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        SoftUi.initTheme(this);
+        SoftUi.edgeToEdge(this);
+
+        // 页面壳：毛玻璃顶栏 + 返回按钮
+        View page = SoftUi.scrollingScreen(this, "组件示例", this::finish);
+        // 系统返回 / 预测返回手势与返回按钮同一行为（Android 14+ 带缩放过渡）
+        SoftUi.bindBack(page, this::finish);
+        LinearLayout root = SoftUi.contentOf(page);
+        if (root == null) return;
+
+        // 1) 基础组件
+        root.addView(SoftUi.group(this, "基础组件"));
+        root.addView(SoftUi.card(this,
+                SoftUi.toggle(this, "启用示例功能", true,
+                        v -> SoftUi.toast(this, "开关：" + v)),
+                SoftUi.slider(this, "强度", 0.5f, 0f, 1f, "", v -> {}),
+                SoftUi.segmentRow(this, "模式",
+                        new String[]{"省电", "均衡", "性能"}, 1, i -> {})));
+
+        // 2) 文本输入
+        root.addView(SoftUi.group(this, "文本输入"));
+        root.addView(SoftUi.card(this,
+                SoftUi.input(this, "名称", "输入名称", "", v -> {})));
+        android.widget.EditText area = SoftUi.textarea(this, "备注（多行文本）", "", v -> {});
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        alp.topMargin = SoftUi.dp(this, 10f);
+        root.addView(area, alp);
+
+        // 3) 按钮
+        root.addView(SoftUi.group(this, "按钮"));
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.VERTICAL);
+        addGap(buttons, SoftUi.button(this, "主按钮",
+                () -> SoftUi.toast(this, "点击了主按钮")));
+        addGap(buttons, SoftUi.button(this, "次按钮", SoftUi.BUTTON_SECONDARY,
+                () -> SoftUi.toast(this, "点击了次按钮")));
+        addGap(buttons, SoftUi.button(this, "文字按钮", SoftUi.BUTTON_PLAIN,
+                () -> SoftUi.toast(this, "点击了文字按钮")));
+        Drawable starWhite = tintedIcon(R.drawable.ic_star, 0xFFFFFFFF);
+        addGap(buttons, SoftUi.button(this, "带图标的主按钮", starWhite,
+                SoftUi.BUTTON_PRIMARY, () -> SoftUi.toast(this, "带图标按钮")));
+        root.addView(buttons);
+
+        // 4) 进度
+        root.addView(SoftUi.group(this, "进度"));
+        LinearLayout progressRow = new LinearLayout(this);
+        progressRow.setOrientation(LinearLayout.HORIZONTAL);
+        progressRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        progressRow.setMinimumHeight(SoftUi.dp(this, SoftUi.ROW_H));
+        SoftUi.ProgressView progress = SoftUi.progress(this, 0.6f);
+        progressRow.addView(progress, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        SoftUi.LoadingView loading = SoftUi.loading(this);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        llp.leftMargin = SoftUi.dp(this, 14f);
+        progressRow.addView(loading, llp);
+        root.addView(SoftUi.card(this, progressRow));
+
+        // 5) 图标行 / 角标
+        root.addView(SoftUi.group(this, "图标与角标"));
+        Drawable starPrimary = tintedIcon(R.drawable.ic_star, SoftUi.TEXT_PRIMARY);
+        root.addView(SoftUi.card(this,
+                SoftUi.iconRow(this, starPrimary, "带图标的行", "图标 + 标题 + 副标题 + 箭头",
+                        () -> SoftUi.toast(this, "点击了图标行")),
+                new SoftUi.Row(this, "未读消息", SoftUi.badge(this, "3"), false)));
+
+        // 6) 选择器
+        root.addView(SoftUi.group(this, "滚轮选择器"));
+        root.addView(SoftUi.card(this,
+                new SoftUi.Row(this, "数量",
+                        SoftUi.numberPicker(this, 1, 10, 3, i -> {}), false)));
+
+        // 7) 对话框与提示
+        root.addView(SoftUi.group(this, "对话框与提示"));
+        root.addView(SoftUi.card(this,
+                SoftUi.link(this, "单选对话框", () ->
+                        SoftUi.singleChoiceDialog(page, "选择模式",
+                                new String[]{"省电", "均衡", "性能"}, 1,
+                                i -> SoftUi.toast(this, "选择了 " + i))),
+                SoftUi.link(this, "多选对话框", () ->
+                        SoftUi.multiChoiceDialog(page, "选择项目",
+                                new String[]{"项目 A", "项目 B", "项目 C"},
+                                new boolean[]{true, false, true},
+                                checked -> SoftUi.toast(this, "已选 " + checked.length + " 项"))),
+                SoftUi.link(this, "日期选择", () ->
+                        SoftUi.datePickerDialog(this, 2026, 12, 22,
+                                (y, m, d) -> SoftUi.toast(this, y + "-" + m + "-" + d))),
+                SoftUi.link(this, "时间选择", () ->
+                        SoftUi.timePickerDialog(this, 12, 30, true,
+                                (h, m) -> SoftUi.toast(this, h + ":" + m))),
+                SoftUi.link(this, "Snackbar 提示", () ->
+                        SoftUi.snackbar(page, "已保存设置", "撤销",
+                                () -> SoftUi.toast(this, "已撤销")))));
+
+        // 8) 分割线与空状态
+        root.addView(SoftUi.divider(this));
+        root.addView(SoftUi.emptyState(this, "暂无内容", "这里是空状态占位示例"));
+        root.addView(SoftUi.button(this, "重新加载",
+                SoftUi.BUTTON_SECONDARY, () -> SoftUi.snackbar(page, "已刷新")));
+
+        setContentView(page);
+    }
+
+    /** 给快捷按钮容器加一个顶部间距。 */
+    private void addGap(LinearLayout parent, TextView button) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = SoftUi.dp(this, 8f);
+        parent.addView(button, lp);
+    }
+
+    /** 取图标并着色（不同用途用不同颜色时各自 mutate 一份）。 */
+    private Drawable tintedIcon(int resId, int color) {
+        Drawable d = getDrawable(resId);
+        if (d == null) return null;
+        d = d.mutate();
+        d.setTint(color);
+        return d;
+    }
+}

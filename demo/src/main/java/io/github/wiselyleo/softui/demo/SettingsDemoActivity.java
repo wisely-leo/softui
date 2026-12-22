@@ -1,10 +1,9 @@
 /*
- * SoftUi example
+ * SoftUi demo app
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-package com.example.softuidemo;
+package io.github.wiselyleo.softui.demo;
 
-import android.app.Activity;
 import android.os.Bundle;
 
 import io.github.wiselyleo.softui.SoftUi;
@@ -14,9 +13,8 @@ import io.github.wiselyleo.softui.settings.SettingsStore;
 
 /**
  * 设置页业务层示例：声明设置项 → 渲染 → 自动持久化。
- * 把本文件拷进你的工程（改一下 package），在 AndroidManifest 注册后即可运行。
  */
-public class SettingsDemoActivity extends Activity {
+public class SettingsDemoActivity extends SoftUi.BackActivity {
     private SettingsStore store;
     private SettingsPage page;
 
@@ -24,13 +22,14 @@ public class SettingsDemoActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         SoftUi.initTheme(this);
+        SoftUi.edgeToEdge(this);
 
-        // 1) 持久化：使用应用私有 SharedPreferences；同名 key 自动记忆
+        // 1) 持久化：使用应用私有 SharedPreferences；同名 key 自动记忆（无参构造为内存实现）
         store = new SettingsStore(this, "softui_demo_settings");
 
         // 2) 声明设置项并构建页面
         page = SettingsPage.builder(this, "示例设置", store)
-                .back(this::finish)   // 顶栏左侧显示返回按钮
+                .back(this::finish)   // 顶栏返回按钮 + 系统返回 / 预测返回手势
                 .add(SettingItem.toggle("enable", "启用功能", true).group("通用"))
                 .add(SettingItem.slider("level", "强度", 50f, 0f, 100f, 5f, "%").group("通用"))
                 .add(SettingItem.toggle("wifi_only", "仅 Wi-Fi 下生效", false).group("通用"))

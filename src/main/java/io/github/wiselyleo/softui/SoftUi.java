@@ -216,6 +216,53 @@ public final class SoftUi {
             BTN_SUBTLE_PRESS = 0x28000000;
         }
     }
+    /**
+     * 开启边到边显示：透明状态栏 / 导航栏、内容延伸到刘海区，并按当前主题设置状态栏图标深浅。
+     * 配合 {@link #scrollingScreen} 使用；应在 {@link #initTheme} 之后调用。
+     */
+    @SuppressWarnings("deprecation")
+    public static void edgeToEdge(android.app.Activity a) {
+        if (a == null) return;
+        try {
+            android.view.Window win = a.getWindow();
+            android.view.WindowManager.LayoutParams lp = win.getAttributes();
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                lp.layoutInDisplayCutoutMode =
+                        android.view.WindowManager.LayoutParams
+                                .LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+                win.setAttributes(lp);
+            } else if (android.os.Build.VERSION.SDK_INT >= 28) {
+                lp.layoutInDisplayCutoutMode =
+                        android.view.WindowManager.LayoutParams
+                                .LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                win.setAttributes(lp);
+            }
+        } catch (Throwable ignored) {}
+        try {
+            android.view.Window win = a.getWindow();
+            win.setStatusBarColor(0x00000000);
+            win.setNavigationBarColor(0x00000000);
+        } catch (Throwable ignored) {}
+        try {
+            android.view.Window win = a.getWindow();
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                win.setDecorFitsSystemWindows(false);
+            } else {
+                int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+                if (!DARK) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                win.getDecorView().setSystemUiVisibility(flags);
+            }
+        } catch (Throwable ignored) {}
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            try {
+                android.view.WindowInsetsController ic = a.getWindow().getInsetsController();
+                if (ic != null) {
+                    int light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
+                    ic.setSystemBarsAppearance(DARK ? 0 : light, light);
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
     public static int dp(Context c, float v) {
         return Math.round(TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, v, c.getResources().getDisplayMetrics()));
@@ -971,6 +1018,80 @@ public final class SoftUi {
         p.setProgress(value);
         return p;
     }
+    /** 加载中指示（自绘旋转圆弧，不确定进度）。attach 到窗口后自动开始旋转，detach 自动停止。 */
+    @SuppressLint("ViewConstructor")
+    public static class LoadingView extends View {
+        private final Paint lp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF lrect = new RectF();
+        private float angle = 0f;
+        private ValueAnimator spinner;
+        private float sizeDp = 28f;
+        private float strokeDp = 3f;
+        public LoadingView(Context c) {
+            super(c);
+        }
+        /** 直径（dp，默认 28）。 */
+        public LoadingView setSizeDp(float dpValue) {
+            sizeDp = Math.max(8f, dpValue);
+            requestLayout();
+            return this;
+        }
+        /** 线宽（dp，默认 3）。 */
+        public LoadingView setStrokeDp(float dpValue) {
+            strokeDp = Math.max(1f, dpValue);
+            invalidate();
+            return this;
+        }
+        public void start() {
+            if (spinner != null || !isAttachedToWindow()) return;
+            spinner = ValueAnimator.ofFloat(0f, 360f);
+            spinner.setDuration(900L);
+            spinner.setRepeatCount(ValueAnimator.INFINITE);
+            spinner.setInterpolator(new android.view.animation.LinearInterpolator());
+            spinner.addUpdateListener(a -> {
+                angle = (Float) a.getAnimatedValue();
+                invalidate();
+            });
+            spinner.start();
+        }
+        public void stop() {
+            if (spinner != null) {
+                try { spinner.cancel(); } catch (Throwable ignored) {}
+                spinner = null;
+            }
+        }
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            start();
+        }
+        @Override protected void onDetachedFromWindow() {
+            stop();
+            super.onDetachedFromWindow();
+        }
+        @Override protected void onMeasure(int w, int h) {
+            int s = dp(getContext(), sizeDp);
+            setMeasuredDimension(resolveSize(s, w), resolveSize(s, h));
+        }
+        @Override protected void onDraw(Canvas cv) {
+            float w = getWidth(), h = getHeight();
+            if (w <= 0f || h <= 0f) return;
+            float stroke = dp(getContext(), strokeDp);
+            float r = Math.min(w, h) / 2f - stroke / 2f;
+            if (r <= 0f) return;
+            lrect.set(w / 2f - r, h / 2f - r, w / 2f + r, h / 2f + r);
+            lp.setStyle(Paint.Style.STROKE);
+            lp.setStrokeWidth(stroke);
+            lp.setStrokeCap(Paint.Cap.ROUND);
+            lp.setColor(isEnabled() ? TRACK : DISABLED_TRACK);
+            cv.drawArc(lrect, 0f, 360f, false, lp);
+            lp.setColor(isEnabled() ? ACCENT : DISABLED_ACCENT);
+            cv.drawArc(lrect, angle, 100f, false, lp);
+        }
+    }
+    /** 创建加载中指示（旋转圆弧）。 */
+    public static LoadingView loading(Context c) {
+        return new LoadingView(c);
+    }
     public interface ColorInputCb { void onColor(int rgb, boolean valid); }
 
     public interface OnInput { void onInput(String text); }
@@ -1011,6 +1132,39 @@ public final class SoftUi {
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             try { et.setTextCursorDrawable(null); } catch (Throwable ignored) {}
         }
+        return et;
+    }
+    /** 多行文本输入框（默认 3 行）。 */
+    public static android.widget.EditText textarea(Context c, String hint, String value,
+                                                   final OnInput onInput) {
+        return textarea(c, hint, value, 3, onInput);
+    }
+    /** 多行文本输入框：minLines 最小行数，内容超长时内部滚动。 */
+    public static android.widget.EditText textarea(Context c, String hint, String value,
+                                                   int minLines, final OnInput onInput) {
+        final android.widget.EditText et = new android.widget.EditText(c);
+        et.setBackground(roundRect(INPUT_FILL, 12f, ACCENT, 1.6f, c));
+        int ep = dp(c, 12f);
+        et.setPadding(ep, ep, ep, ep);
+        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, BODY_SIZE);
+        et.setTextColor(TEXT_PRIMARY);
+        et.setHintTextColor(TEXT_SECONDARY);
+        et.setGravity(Gravity.TOP | Gravity.START);
+        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        et.setMinLines(Math.max(1, minLines));
+        et.setVerticalScrollBarEnabled(true);
+        et.setHighlightColor(ACCENT & 0x33FFFFFF);
+        if (hint != null) et.setHint(hint);
+        if (value != null) et.setText(value);
+        et.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int d) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int d) {}
+            @Override public void afterTextChanged(android.text.Editable e) {
+                if (onInput != null) onInput.onInput(e == null ? "" : e.toString());
+            }
+        });
         return et;
     }
     public static android.widget.EditText findEditText(View root) {
@@ -2079,6 +2233,55 @@ public final class SoftUi {
             }
         });
     }
+    /** 日期选择回调：month 为 1..12。 */
+    public interface DateCb { void onDate(int year, int month, int day); }
+    /** 时间选择回调：hour 0..23。 */
+    public interface TimeCb { void onTime(int hour, int minute); }
+    /** 日期选择对话框（系统 DatePickerDialog，按当前 SoftUi 深浅色选择主题）。 */
+    public static void datePickerDialog(Context c, int year, int month, int day,
+                                        final DateCb cb) {
+        if (c == null) return;
+        try {
+            int theme = DARK ? android.R.style.Theme_Material_Dialog_Alert
+                             : android.R.style.Theme_Material_Light_Dialog_Alert;
+            android.app.DatePickerDialog d = new android.app.DatePickerDialog(c, theme,
+                    (view, y, m, d2) -> { if (cb != null) cb.onDate(y, m + 1, d2); },
+                    year, Math.max(0, Math.min(11, month - 1)),
+                    Math.max(1, Math.min(31, day)));
+            d.show();
+        } catch (Throwable t) {
+            reportError("SoftUi", "datePickerDialog failed", t);
+        }
+    }
+    /** 时间选择对话框（系统 TimePickerDialog）。 */
+    public static void timePickerDialog(Context c, int hour, int minute, boolean is24Hour,
+                                        final TimeCb cb) {
+        if (c == null) return;
+        try {
+            int theme = DARK ? android.R.style.Theme_Material_Dialog_Alert
+                             : android.R.style.Theme_Material_Light_Dialog_Alert;
+            android.app.TimePickerDialog d = new android.app.TimePickerDialog(c, theme,
+                    (view, h, m) -> { if (cb != null) cb.onTime(h, m); },
+                    Math.max(0, hour), Math.max(0, minute), is24Hour);
+            d.show();
+        } catch (Throwable t) {
+            reportError("SoftUi", "timePickerDialog failed", t);
+        }
+    }
+    /** 滚轮数字选择器（系统 NumberPicker，值变化时回调）。 */
+    public static android.widget.NumberPicker numberPicker(Context c, int min, int max,
+                                                           int value, final IntCb cb) {
+        android.widget.NumberPicker np = new android.widget.NumberPicker(c);
+        np.setMinValue(min);
+        np.setMaxValue(max);
+        np.setValue(Math.max(min, Math.min(max, value)));
+        np.setWrapSelectorWheel(false);
+        np.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        if (cb != null) {
+            np.setOnValueChangedListener((picker, oldVal, newVal) -> cb.run(newVal));
+        }
+        return np;
+    }
     public interface PanelBuilder {
         void build(ViewGroup host, Context ctx, LinearLayout inner, android.widget.FrameLayout panel, Runnable dismiss);
     }
@@ -2701,6 +2904,95 @@ public final class SoftUi {
                                  : android.widget.Toast.LENGTH_SHORT).show();
         } catch (Throwable ignored) {}
     }
+    /** 底部提示条（Snackbar）：约 2.5 秒后自动消失；anchor 传页面内任意视图即可。 */
+    public static void snackbar(View anchor, String message) {
+        snackbar(anchor, message, null, null);
+    }
+    /** 底部提示条：可带一个动作按钮（点击后执行 action 并关闭）。 */
+    public static void snackbar(final View anchor, String message, final String actionLabel,
+                                final OnClick action) {
+        if (message == null) return;
+        try {
+            ViewGroup host = null;
+            View v = anchor;
+            while (v instanceof View) {
+                if (v instanceof ViewGroup) host = (ViewGroup) v;
+                android.view.ViewParent p = v.getParent();
+                if (!(p instanceof View)) break;
+                v = (View) p;
+            }
+            if (host == null) host = resolveHost(anchor);
+            if (!(host instanceof android.widget.FrameLayout) && anchor != null) {
+                View content = anchor.getRootView().findViewById(android.R.id.content);
+                if (content instanceof ViewGroup) host = (ViewGroup) content;
+            }
+            if (host == null) {
+                if (anchor != null) toast(anchor.getContext(), message);
+                return;
+            }
+            final ViewGroup fhost = host;
+            final View old = fhost.findViewWithTag("softui:snackbar");
+            if (old != null) {
+                try { fhost.removeView(old); } catch (Throwable ignored) {}
+            }
+            final Context ctx = fhost.getContext();
+            final LinearLayout bar = hRow(ctx);
+            bar.setTag("softui:snackbar");
+            bar.setBackground(roundRect(0xE6242426, 14f, ctx));
+            int ph = dp(ctx, 16f), pv = dp(ctx, 12f);
+            bar.setPadding(ph, pv, ph, pv);
+            bar.setClickable(true);
+            TextView msg = text(ctx, message, BODY_SIZE - 1f, 0xFFFFFFFF);
+            msg.setMaxLines(3);
+            msg.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            bar.addView(msg, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            final Runnable dismiss = () -> {
+                try {
+                    if (bar.getParent() == null) return;
+                    bar.animate().alpha(0f).translationY(dp(ctx, 12f)).setDuration(160)
+                            .withEndAction(() -> {
+                                try { fhost.removeView(bar); } catch (Throwable ignored) {}
+                            }).start();
+                } catch (Throwable ignored) {}
+            };
+            if (actionLabel != null && actionLabel.length() > 0) {
+                TextView btn = text(ctx, actionLabel, BODY_SIZE - 1f, 0xFF64D2FF);
+                btn.setTypeface(btn.getTypeface(), android.graphics.Typeface.BOLD);
+                btn.setClickable(true);
+                btn.setFocusable(true);
+                int bh = dp(ctx, 10f), bv = dp(ctx, 6f);
+                btn.setPadding(bh, bv, bh, bv);
+                LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                blp.leftMargin = dp(ctx, 8f);
+                btn.setOnClickListener(x -> {
+                    dismiss.run();
+                    if (action != null) {
+                        try { action.onClick(); } catch (Throwable ignored) {}
+                    }
+                });
+                bar.addView(btn, blp);
+            }
+            bar.setOnClickListener(x -> dismiss.run());
+            android.widget.FrameLayout.LayoutParams lp =
+                    new android.widget.FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.gravity = Gravity.BOTTOM;
+            lp.leftMargin = dp(ctx, 12f);
+            lp.rightMargin = dp(ctx, 12f);
+            lp.bottomMargin = navBarH(ctx) + dp(ctx, 16f);
+            fhost.addView(bar, lp);
+            bar.setAlpha(0f);
+            bar.setTranslationY(dp(ctx, 16f));
+            bar.animate().alpha(1f).translationY(0f).setDuration(180).start();
+            bar.postDelayed(dismiss, 2600L);
+        } catch (Throwable t) {
+            reportError("SoftUi", "snackbar failed", t);
+        }
+    }
     /** 按钮样式：主按钮（强调色填充、白字）。 */
     public static final int BUTTON_PRIMARY = 0;
     /** 按钮样式：次按钮（浅色填充、强调色文字）。 */
@@ -2744,6 +3036,42 @@ public final class SoftUi {
         b.setClickable(true);
         b.setFocusable(true);
         b.setOnClickListener(v -> { if (cb != null) cb.onClick(); });
+        return b;
+    }
+    /** 带图标的通用按钮：icon 显示在文字左侧（18dp）。 */
+    public static TextView button(Context c, String label,
+                                  android.graphics.drawable.Drawable icon, int style,
+                                  final OnClick cb) {
+        TextView b = button(c, label, style, cb);
+        setIcon(b, icon, 18);
+        return b;
+    }
+    /** 给 TextView 设置左侧图标（默认 18dp）；icon 传 null 清除图标。 */
+    public static void setIcon(TextView tv, android.graphics.drawable.Drawable icon,
+                               int sizeDp) {
+        if (tv == null) return;
+        if (icon == null) {
+            tv.setCompoundDrawablesRelative(null, null, null, null);
+            return;
+        }
+        int s = dp(tv.getContext(), sizeDp > 0 ? sizeDp : 18f);
+        icon.setBounds(0, 0, s, s);
+        tv.setCompoundDrawablesRelative(icon, null, null, null);
+        tv.setCompoundDrawablePadding(dp(tv.getContext(), 6f));
+    }
+    /** 角标（小胶囊，默认红底白字）。 */
+    public static TextView badge(Context c, String text) {
+        return badge(c, text, 0xFFFF3B30);
+    }
+    /** 角标（自定义底色）。 */
+    public static TextView badge(Context c, String text, int bgColor) {
+        TextView b = text(c, text == null ? "" : text, SUB_SIZE - 1f, 0xFFFFFFFF);
+        b.setBackground(roundRect(bgColor, 11f, c));
+        b.setMinWidth(dp(c, 20f));
+        b.setMinHeight(dp(c, 20f));
+        b.setPadding(dp(c, 6f), 0, dp(c, 6f), 0);
+        b.setIncludeFontPadding(false);
+        b.setGravity(Gravity.CENTER);
         return b;
     }
     /** 水平分割线（左右留边距，0.5dp）。 */
@@ -2818,6 +3146,46 @@ public final class SoftUi {
         markPressable(outer);
         outer.setOnClickListener(v -> { if (cb != null) cb.onClick(); });
         return outer;
+    }
+    /** 带图标的可点击信息行：图标 + 标题 / 副标题 + 右箭头。 */
+    public static View iconRow(Context c, android.graphics.drawable.Drawable icon,
+                               String title, String subtitle, final OnClick cb) {
+        LinearLayout line = hRow(c);
+        line.setMinimumHeight(dp(c, ROW_H));
+        if (icon != null) {
+            int s = dp(c, 24f);
+            icon.setBounds(0, 0, s, s);
+            android.widget.ImageView iv = new android.widget.ImageView(c);
+            iv.setImageDrawable(icon);
+            iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(s, s);
+            ilp.rightMargin = dp(c, 12f);
+            line.addView(iv, ilp);
+        }
+        LinearLayout texts = new LinearLayout(c);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView t1 = text(c, title == null ? "" : title, BODY_SIZE, TEXT_PRIMARY);
+        t1.setSingleLine(true);
+        t1.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        texts.addView(t1, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (subtitle != null && subtitle.length() > 0) {
+            TextView t2 = text(c, subtitle, SUB_SIZE, TEXT_SECONDARY);
+            LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp2.topMargin = dp(c, 2f);
+            texts.addView(t2, lp2);
+        }
+        line.addView(texts, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView arrow = text(c, "›", BODY_SIZE + 4, TEXT_SECONDARY);
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        alp.leftMargin = dp(c, 6f);
+        line.addView(arrow, alp);
+        markPressable(line);
+        line.setOnClickListener(v -> { if (cb != null) cb.onClick(); });
+        return line;
     }
     public static Row actionArrow(Context c, String title, View right, final OnClick cb) {
         LinearLayout wrap = hRow(c);
@@ -2948,6 +3316,278 @@ public final class SoftUi {
     private static String fmt(float v) {
         if (v == (long) v) return String.valueOf((long) v);
         return String.valueOf(Math.round(v));
+    }
+    /** 系统返回句柄：{@link #unregister()} 取消注册。 */
+    public interface BackHandle { void unregister(); }
+
+    /** 预测返回（Android 14+ 系统手势）进度回调，progress 取值 0..1。 */
+    public interface BackAnim {
+        void onBackStarted();
+        void onBackProgressed(float progress);
+        void onBackCancelled();
+        /** 手势完成、即将执行返回动作；实现应在此复位过渡状态。 */
+        void onBackInvoked();
+    }
+
+    private static final BackHandle NOOP_BACK_HANDLE = () -> {};
+
+    /** 从 Context 中取出 Activity（自动解包 ContextWrapper）。 */
+    public static android.app.Activity findActivity(Context c) {
+        Context cur = c;
+        while (cur != null) {
+            if (cur instanceof android.app.Activity) return (android.app.Activity) cur;
+            if (cur instanceof android.content.ContextWrapper) {
+                Context base = ((android.content.ContextWrapper) cur).getBaseContext();
+                if (base == cur) break;
+                cur = base;
+            } else {
+                break;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 把系统返回绑定到 onBack（用于带返回按钮的页面）：
+     * API 33+ 走 OnBackInvokedDispatcher（不依赖 AndroidX），API 34+ 同时接收预测返回进度并
+     * 默认对 view 做缩小 / 淡出过渡；低版本需 Activity 继承 {@link #BackActivity}。
+     * view 从窗口 detach 时自动注销。
+     */
+    public static BackHandle bindBack(final View view, final OnClick onBack) {
+        return bindBack(view, null, onBack);
+    }
+
+    /**
+     * 同 {@link #bindBack(View, OnClick)}，可自定义预测返回进度动画（API 34+）；
+     * anim 传 null 时使用对 view 的默认缩放 / 淡出过渡。
+     */
+    public static BackHandle bindBack(final View view, final BackAnim anim,
+                                      final OnClick onBack) {
+        if (view == null) return NOOP_BACK_HANDLE;
+        final android.app.Activity act = findActivity(view.getContext());
+        if (act == null) return NOOP_BACK_HANDLE;
+        final BackAnim effAnim = anim != null ? anim : viewBackAnim(view);
+        final BackHandle raw;
+        if (act instanceof BackActivity) {
+            raw = ((BackActivity) act).registerBack(onBack, effAnim);
+        } else if (android.os.Build.VERSION.SDK_INT >= 33) {
+            raw = registerDispatcherBack(act, effAnim, onBack);
+        } else {
+            SoftUi.diag("bindBack: API<33 且 Activity 未继承 SoftUi.BackActivity，无法接管系统返回");
+            return NOOP_BACK_HANDLE;
+        }
+        if (raw == null) return NOOP_BACK_HANDLE;
+        final boolean[] done = {false};
+        final BackHandle handle = () -> {
+            if (done[0]) return;
+            done[0] = true;
+            try { raw.unregister(); } catch (Throwable ignored) {}
+        };
+        view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) {}
+            @Override public void onViewDetachedFromWindow(View v) {
+                handle.unregister();
+                v.removeOnAttachStateChangeListener(this);
+            }
+        });
+        return handle;
+    }
+
+    private static BackHandle registerDispatcherBack(final android.app.Activity act,
+                                                      final BackAnim anim,
+                                                      final OnClick onBack) {
+        if (android.os.Build.VERSION.SDK_INT < 33) return null;
+        try {
+            final android.window.OnBackInvokedDispatcher dispatcher =
+                    act.getWindow().getOnBackInvokedDispatcher();
+            if (dispatcher == null) return null;
+            if (android.os.Build.VERSION.SDK_INT >= 34) {
+                final android.window.OnBackAnimationCallback cb =
+                        new android.window.OnBackAnimationCallback() {
+                            @Override public void onBackStarted(android.window.BackEvent e) {
+                                if (anim != null) anim.onBackStarted();
+                            }
+                            @Override public void onBackProgressed(android.window.BackEvent e) {
+                                if (anim != null) anim.onBackProgressed(e.getProgress());
+                            }
+                            @Override public void onBackCancelled() {
+                                if (anim != null) anim.onBackCancelled();
+                            }
+                            @Override public void onBackInvoked() {
+                                if (anim != null) anim.onBackInvoked();
+                                if (onBack != null) onBack.onClick();
+                            }
+                        };
+                dispatcher.registerOnBackInvokedCallback(
+                        android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
+                return () -> {
+                    try { dispatcher.unregisterOnBackInvokedCallback(cb); } catch (Throwable ignored) {}
+                };
+            }
+            final android.window.OnBackInvokedCallback cb =
+                    new android.window.OnBackInvokedCallback() {
+                        @Override public void onBackInvoked() {
+                            if (anim != null) anim.onBackInvoked();
+                            if (onBack != null) onBack.onClick();
+                        }
+                    };
+            dispatcher.registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
+            return () -> {
+                try { dispatcher.unregisterOnBackInvokedCallback(cb); } catch (Throwable ignored) {}
+            };
+        } catch (Throwable t) {
+            reportError("SoftUi", "registerDispatcherBack failed", t);
+            return null;
+        }
+    }
+
+    /** 默认预测返回过渡：轻微缩小 + 淡出，完成 / 取消时复位。 */
+    private static BackAnim viewBackAnim(final View v) {
+        return new BackAnim() {
+            @Override public void onBackStarted() {
+                v.setPivotX(v.getWidth() / 2f);
+                v.setPivotY(v.getHeight() / 2f);
+            }
+            @Override public void onBackProgressed(float progress) {
+                float p = Math.max(0f, Math.min(1f, progress));
+                v.setScaleX(1f - 0.08f * p);
+                v.setScaleY(1f - 0.08f * p);
+                v.setAlpha(1f - 0.35f * p);
+            }
+            @Override public void onBackCancelled() { reset(); }
+            @Override public void onBackInvoked() { reset(); }
+            private void reset() {
+                v.setScaleX(1f);
+                v.setScaleY(1f);
+                v.setAlpha(1f);
+            }
+        };
+    }
+
+    /**
+     * 带预测返回（Predictive Back）支持的 Activity 基类（不依赖 AndroidX）。
+     * API 33+ 通过 OnBackInvokedDispatcher 接管系统返回，API 34+ 接收手势进度并对内容做
+     * 缩小 / 淡出过渡；API &lt; 33 走 onBackPressed()。
+     * 需在 AndroidManifest 的 application 上设置 android:enableOnBackInvokedCallback="true"。
+     */
+    public static class BackActivity extends android.app.Activity {
+        private static final class BackEntry {
+            final OnClick cb;
+            final BackAnim anim;
+            BackEntry(OnClick cb, BackAnim anim) {
+                this.cb = cb;
+                this.anim = anim;
+            }
+        }
+        private final java.util.ArrayList<BackEntry> backStack = new java.util.ArrayList<>();
+        private Object dispatcherCallback;
+        private boolean dispatcherRegistered;
+
+        /** 注册返回回调（后注册者优先），返回句柄用于注销。 */
+        public BackHandle registerBack(final OnClick cb, final BackAnim anim) {
+            final BackEntry entry = new BackEntry(cb, anim);
+            backStack.add(entry);
+            ensureDispatcher();
+            final boolean[] done = {false};
+            return () -> {
+                if (done[0]) return;
+                done[0] = true;
+                backStack.remove(entry);
+                if (backStack.isEmpty()) releaseDispatcher();
+            };
+        }
+        /** 注册返回回调（后注册者优先）。 */
+        public BackHandle registerBack(final OnClick cb) {
+            return registerBack(cb, null);
+        }
+        private BackEntry topEntry() {
+            return backStack.isEmpty() ? null : backStack.get(backStack.size() - 1);
+        }
+        private void ensureDispatcher() {
+            if (dispatcherRegistered || android.os.Build.VERSION.SDK_INT < 33) return;
+            try {
+                android.window.OnBackInvokedDispatcher d =
+                        getWindow().getOnBackInvokedDispatcher();
+                if (d == null) return;
+                if (android.os.Build.VERSION.SDK_INT >= 34) {
+                    final android.window.OnBackAnimationCallback cb =
+                            new android.window.OnBackAnimationCallback() {
+                                @Override public void onBackStarted(android.window.BackEvent e) {
+                                    BackEntry en = topEntry();
+                                    if (en != null && en.anim != null) en.anim.onBackStarted();
+                                }
+                                @Override public void onBackProgressed(android.window.BackEvent e) {
+                                    BackEntry en = topEntry();
+                                    if (en != null && en.anim != null) {
+                                        en.anim.onBackProgressed(e.getProgress());
+                                    }
+                                }
+                                @Override public void onBackCancelled() {
+                                    BackEntry en = topEntry();
+                                    if (en != null && en.anim != null) en.anim.onBackCancelled();
+                                }
+                                @Override public void onBackInvoked() { dispatchBack(); }
+                            };
+                    d.registerOnBackInvokedCallback(
+                            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
+                    dispatcherCallback = cb;
+                } else {
+                    final android.window.OnBackInvokedCallback cb =
+                            new android.window.OnBackInvokedCallback() {
+                                @Override public void onBackInvoked() { dispatchBack(); }
+                            };
+                    d.registerOnBackInvokedCallback(
+                            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
+                    dispatcherCallback = cb;
+                }
+                dispatcherRegistered = true;
+            } catch (Throwable t) {
+                reportError("SoftUi", "BackActivity ensureDispatcher failed", t);
+            }
+        }
+        private void releaseDispatcher() {
+            if (!dispatcherRegistered) return;
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    Object cbObj = dispatcherCallback;
+                    if (cbObj instanceof android.window.OnBackInvokedCallback) {
+                        android.window.OnBackInvokedDispatcher d =
+                                getWindow().getOnBackInvokedDispatcher();
+                        if (d != null) {
+                            d.unregisterOnBackInvokedCallback(
+                                    (android.window.OnBackInvokedCallback) cbObj);
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+            dispatcherRegistered = false;
+            dispatcherCallback = null;
+        }
+        @SuppressWarnings("deprecation")
+        private void dispatchBack() {
+            BackEntry en = topEntry();
+            if (en != null) {
+                if (en.anim != null) en.anim.onBackInvoked();
+                if (en.cb != null) en.cb.onClick();
+                return;
+            }
+            super.onBackPressed();
+        }
+        @Override @SuppressWarnings("deprecation")
+        public void onBackPressed() {
+            BackEntry en = topEntry();
+            if (en != null) {
+                if (en.cb != null) en.cb.onClick();
+            } else {
+                super.onBackPressed();
+            }
+        }
+        @Override protected void onDestroy() {
+            releaseDispatcher();
+            backStack.clear();
+            super.onDestroy();
+        }
     }
     /** 顶栏返回按钮（自绘「‹」、带按压态与无障碍文案）。 */
     @SuppressLint("ViewConstructor")

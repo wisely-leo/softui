@@ -2,14 +2,15 @@
 从 [ColorOS_Blur_Enhance](https://github.com/wisely-leo/ColorOS_Blur_Enhance) 抽离出来的单文件 Android UI 组件库（Soft 风格设置界面组件），并附带一套通用的设置页业务层。
 **零第三方依赖**（运行期只用 Android SDK；单元测试用 JUnit 4），可直接拷贝或作为子模块被其他项目引用。
 ## 特性
-- 单文件：`io.github.wiselyleo.softui.SoftUi`（约 3300 行，核心 UI 不拆包）
+- 单文件：`io.github.wiselyleo.softui.SoftUi`（约 3700 行，核心 UI 不拆包）
 - 可选设置页业务层（`io.github.wiselyleo.softui.settings`）：声明式 `SettingItem` + 持久化 `SettingsStore` + 渲染器 `SettingsPage`，键名/默认值/分组/依赖全由调用方声明，不绑定任何具体 App
 - 自绘开关 `Switch`、滑块 `Slider`、色相滑块 `ColorSlider`、分段选择 `SegmentedView`
 - 卡片 `Card`、设置行 `Row`、分组标题 `group`、标签栏 `TabBar`
 - 顶栏与页面壳：`scrollingScreen(c, title, onBack)` 自带返回按钮，`headerF(..., left)` 支持左侧控件，`backButton` / `BackButton` 自绘返回按钮
-- 通用控件：`button`（主/次/文字三种样式）、`progress` / `ProgressView`、`divider`、`emptyState`
+- **预测返回（Predictive Back）**：`bindBack(view, onBack)` / `bindBack(view, anim, onBack)` 绑定系统返回，Android 14+ 支持随手指进度的过渡动画（默认缩放 + 淡出）；`SoftUi.BackActivity` 提供返回回调栈（`registerBack`，后注册优先）；`edgeToEdge(Activity)` 提供透明系统栏的 edge-to-edge 布局
+- 通用控件：`button`（主/次/文字三种样式，可带图标）、`progress` / `ProgressView`、`divider`、`emptyState`、`textarea`（多行文本域）、`LoadingView` / `loading`（旋转加载指示）、`snackbar`（底部提示条，可带动作按钮）、`badge`（角标）、`iconRow`（图标 + 标题/副标题 + 箭头行）
 - 毛玻璃：`StaticGlass` / `LiveGlass` / `GlassView` / `blur()` / `blurBehind()`（RenderEffect，API 31+ 自动启用，低版本自动降级）
-- 对话框：`infoDialog` / `confirm` / `showPanel`（玻璃面板）/ `colorPickerDialog` / `singleChoiceDialog` / `multiChoiceDialog`
+- 对话框与选择器：`infoDialog` / `confirm` / `showPanel`（玻璃面板）/ `colorPickerDialog` / `singleChoiceDialog` / `multiChoiceDialog` / `datePickerDialog` / `timePickerDialog` / `numberPicker`
 - 深浅色主题：`initTheme(Context)` / `applyTheme(boolean)`
 - 常用工具：`dp` / `toggle` / `toggleWithDependents` / `applyFold` / `segmentRow` / `input` / `measureContentHeight` 等
 - 可选日志注入：`SoftUi.setLogSink(...)`，不注入则调试日志静默、异常走 `android.util.Log`
@@ -40,9 +41,15 @@ SoftUi/
 ├── src/test/java/io/github/wiselyleo/softui/settings/   # 纯 JVM 单元测试（JUnit 4）
 │   ├── SettingItemTest.java
 │   └── SettingsStoreTest.java
-├── example/
-│   ├── SoftUiDemoActivity.java       # 组件示例（可直接运行的骨架）
-│   └── SettingsDemoActivity.java     # 设置页业务层示例
+├── demo/                                                 # 演示 App（:demo 模块，可直接构建安装）
+│   ├── build.gradle
+│   └── src/main/
+│       ├── AndroidManifest.xml
+│       ├── java/io/github/wiselyleo/softui/demo/
+│       │   ├── MainActivity.java           # 入口列表
+│       │   ├── SoftUiDemoActivity.java     # 组件示例（含预测返回）
+│       │   └── SettingsDemoActivity.java   # 设置页业务层示例
+│       └── res/                            # 主题 / 图标 / 字符串
 ├── CHANGELOG.md
 ├── LICENSE
 └── README.md
@@ -78,6 +85,7 @@ android {
 ./gradlew assembleRelease    # 产物：build/outputs/aar/SoftUi-release.aar
 ./gradlew lintRelease        # Android Lint 静态检查
 ./gradlew testDebugUnitTest  # 单元测试（JUnit 4，纯 JVM）
+./gradlew :demo:assembleDebug   # 演示 App：demo/build/outputs/apk/debug/demo-debug.apk
 ```
 
 在你的工程中引用：
@@ -93,9 +101,20 @@ implementation project(':SoftUi')
 
 > 要求：`compileSdk >= 31`（用到 RenderEffect 等 API；运行时 API < 31 会自动降级）。
 
+## 演示 App
+
+仓库自带一个可直接安装的演示 App（`applicationId io.github.wiselyleo.softui.demo`，依赖组件库）：
+
+```bash
+./gradlew :demo:assembleDebug
+adb install -r demo/build/outputs/apk/debug/demo-debug.apk
+```
+
+首页两个入口：**组件示例**（开关/滑块/按钮/进度条/加载中/文本域/角标/图标行/滚轮选择/各类对话框/Snackbar/空状态）与 **设置页业务层示例**（`SettingItem` + `SettingsStore` 自动持久化）。演示 App 继承 `SoftUi.BackActivity` 并在 Manifest 设置 `android:enableOnBackInvokedCallback="true"`，可直接体验预测返回（Android 14+ 随手指进度的缩放/淡出）。
+
 ## 快速开始
 
-完整示例见 `example/SoftUiDemoActivity.java`，核心用法：
+完整示例见 `demo/src/main/java/io/github/wiselyleo/softui/demo/SoftUiDemoActivity.java`，核心用法：
 
 ```java
 import io.github.wiselyleo.softui.SoftUi;
@@ -128,7 +147,7 @@ setContentView(sv);
 |---|---|
 | `SettingItem` | 声明一条设置项：`toggle` / `slider` / `segment` / `text` / `action`，可链式 `group(...)`、`dependsOn(key, expected)`、`unit(...)`、`hint(...)` |
 | `SettingsStore` | 基于 `SharedPreferences` 的类型化读写（`getBool` / `setFloat` / `getString` …），支持默认值、`isDefault`、`reset` / `resetAll`、`addOnChange` 监听；**无参构造为内存实现**（不落盘，便于单测或预览） |
-| `SettingsPage` | 把 `SettingItem` 列表渲染为 SoftUi 页面：按 `group` 自动分组卡片、`dependsOn` 自动折叠、改动实时写入 store、`refresh()` 从 store 回灌界面（如“恢复默认”之后）；`Builder.back(OnClick)` 可在顶栏显示返回按钮 |
+| `SettingsPage` | 把 `SettingItem` 列表渲染为 SoftUi 页面：按 `group` 自动分组卡片、`dependsOn` 自动折叠、改动实时写入 store、`refresh()` 从 store 回灌界面（如“恢复默认”之后）；`Builder.back(OnClick)` 可在顶栏显示返回按钮并同时绑定系统返回（含预测返回）； 可关闭系统返回绑定 |
 
 ```java
 SettingsStore store = new SettingsStore(this, "my_settings");
@@ -151,8 +170,23 @@ store.resetAll();
 page.refresh();
 ```
 
-> 完整示例见 `example/SettingsDemoActivity.java`。页面只在主线程使用；`dependsOn` 的依赖项会在对应开关变化时自动折叠/展开。
+> 完整示例见 `demo/src/main/java/io/github/wiselyleo/softui/demo/SettingsDemoActivity.java`。页面只在主线程使用；`dependsOn` 的依赖项会在对应开关变化时自动折叠/展开。
 
+## 预测返回（Android 14+）
+在 `AndroidManifest.xml` 的 `<application>` 上开启 `android:enableOnBackInvokedCallback="true"`，页面继承 `SoftUi.BackActivity` 并用 `SoftUi.bindBack(view, onBack)` 绑定返回动作即可（`view` detach 时自动注销）；Android 14+ 会随手指进度对目标 view 做缩放 + 淡出过渡，低版本自动走 `onBackPressed`。`SoftUi.edgeToEdge(this)` 可让内容延伸到透明系统栏下，`SettingsPage.Builder.back(...)` 默认也会同步绑定系统返回。
+```java
+public class DemoActivity extends SoftUi.BackActivity {
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        SoftUi.initTheme(this);
+        SoftUi.edgeToEdge(this);
+        View page = SoftUi.scrollingScreen(this, "标题", this::finish);
+        SoftUi.bindBack(page, this::finish);   // 预测返回 + 根 View 过渡动画
+        setContentView(page);
+    }
+}
+```
+需要自定义过渡时实现 `SoftUi.BackAnim`（`onBackStarted` / `onBackProgressed(float)` / `onBackCancelled` / `onBackInvoked`）并调用 `bindBack(view, anim, onBack)`；`BackActivity.registerBack(...)` 支持多个返回回调按栈后注册优先。API < 33 且未继承 `BackActivity` 时 `bindBack` 为 no-op（通过 `diag` 提示）。
 ## 组件一览
 
 ### 控件（可单独 new）
@@ -168,6 +202,7 @@ page.refresh();
 | `SoftUi.TabBar` | 标签栏 |
 | `SoftUi.BackButton` | 顶栏返回按钮（自绘「‹」、44dp 触控区、按压态） |
 | `SoftUi.ProgressView` | 横向进度条（0..1，可 `setProgress`） |
+| `SoftUi.LoadingView` | 旋转加载指示（`setSizeDp` / `setStrokeDp` / `start` / `stop`，attach 自动旋转） |
 | `SoftUi.BackdropView` | 背景（壁纸）视图 |
 | `SoftUi.GlassView` / `StaticGlass` / `LiveGlass` | 毛玻璃容器 / 静态玻璃 / 实时玻璃 |
 
@@ -189,6 +224,16 @@ page.refresh();
 | `divider(c)` / `emptyState(c, title, subtitle)` | 分割线 / 空状态占位 |
 | `infoDialog` / `confirm` / `showPanel` / `colorPickerDialog` | 信息、确认、玻璃面板、取色对话框 |
 | `singleChoiceDialog(anchor, title, items, checked, IntCb)` / `multiChoiceDialog(anchor, title, items, checked, MultiCb)` | 单选 / 多选列表对话框 |
+| `button(c, label, icon, style, cb)` / `setIcon(tv, icon, sizeDp)` | 带左侧图标的按钮 / 给 TextView 设置图标（默认 18dp） |
+| `textarea(c, hint, value[, minLines], OnInput)` | 多行文本输入框（默认 3 行） |
+| `loading(c)` | 旋转加载指示（`LoadingView` 实例） |
+| `snackbar(anchor, msg[, actionLabel, action])` | 底部提示条（约 2.5 秒自动消失，可带动作按钮） |
+| `badge(c, text[, bgColor])` | 角标（默认红底白字） |
+| `iconRow(c, icon, title, subtitle, cb)` | 带图标信息行（图标 + 标题/副标题 + 右箭头） |
+| `datePickerDialog(c, y, m, d, DateCb)` / `timePickerDialog(c, h, m, is24h, TimeCb)` / `numberPicker(c, min, max, value, IntCb)` | 日期 / 时间 / 滚轮数字选择器 |
+| `edgeToEdge(Activity)` | 沉浸式 edge-to-edge（透明系统栏、深浅色系统栏图标自适配） |
+| `bindBack(view, cb)` / `bindBack(view, BackAnim, cb)` | 绑定系统返回（Android 14+ 带预测返回进度动画，默认缩放 + 淡出），返回 `BackHandle`（view detach 自动注销） |
+| `SoftUi.BackActivity`（基类） | 继承后可用 `registerBack(cb[, anim])` 注册返回回调栈（后注册优先），低版本走 `onBackPressed` |
 | `dp` / `measureContentHeight` / `statusBarH` / `navBarH` | 尺寸工具 |
 | `markPressable` / `pressFeedback` / `markRowGroup` | 按压反馈 |
 | `blur(view, radius)` / `blurBehind(...)` / `clearBackdrop()` / `GlassSyncUnhook()` | 模糊与背景玻璃 |
@@ -217,6 +262,7 @@ SoftUi.setLogSink(new SoftUi.LogSink() {
 - 如需与 ColorOS Blur Enhance 设置页对接（SharedPreferences `blur_enhance`、`/data/local/tmp/ColorOSBlurEnhance/blur.conf`、广播 `com.wiselyleo.blurenhance.SETCONF`），参考原仓库的 `SettingsStore.java`
 
 ## 版本
+- **v1.3.0** — 预测返回支持（`bindBack` / `BackActivity` / `BackAnim` / `edgeToEdge`）、组件补齐（`textarea`、`loading`、`snackbar`、`badge`、`iconRow`、日期/时间/数字选择器、带图标按钮）、`SettingsPage.Builder.systemBack`、新增可直接安装的演示 App（`:demo` 模块）（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.2.0** — 通用组件补齐：顶栏返回按钮（`backButton` / `scrollingScreen(..., onBack)` / `headerF(..., left)`）、`button`、`progress`、`divider`、`emptyState`、单选/多选对话框，`SettingsPage.Builder.back(...)`（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.1.0** — 可维护性：新增设置页业务层（`settings` 包）、JUnit 单元测试、滑块数值标签同步（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.0.1** — 规范化：Gradle 构建 / Lint 修复 / 无障碍 / 可配置对话框文案（详见 [CHANGELOG.md](CHANGELOG.md)）

@@ -1,4 +1,30 @@
 # Changelog
+## v1.3.0
+预测返回支持、组件补齐与演示 App（向后兼容，仅新增 API）：
+### 预测返回（Predictive Back）
+- 新增 `SoftUi.BackActivity` 基类：API 33+ 通过 `OnBackInvokedDispatcher` 接管系统返回，API 34+ 接收 `OnBackAnimationCallback` 的手势进度，API < 33 走 `onBackPressed()`；`registerBack(OnClick)` / `registerBack(OnClick, BackAnim)` 维护返回回调栈（后注册优先）
+- 新增 `BackHandle`（`unregister()`）与 `BackAnim`（`onBackStarted` / `onBackProgressed(float)` / `onBackCancelled` / `onBackInvoked`）
+- 新增 `findActivity(Context)`、`bindBack(View, OnClick)`、`bindBack(View, BackAnim, OnClick)`：绑定系统返回并返回 `BackHandle`，view detach 时自动注销；未指定动画时对 view 使用默认缩放（0.92）+ 淡出（0.65）过渡
+- 新增 `edgeToEdge(Activity)`：透明状态栏/导航栏、内容延伸到系统栏后（`setDecorFitsSystemWindows(false)`），自动适配深浅色系统栏图标并兼容 API 26+
+- `SettingsPage.Builder.back(OnClick)` 现在同步绑定系统返回；新增 `Builder.systemBack(boolean)` 可关闭（默认开启）
+
+### 通用组件
+- `textarea(c, hint, value, OnInput)` / `textarea(c, hint, value, minLines, OnInput)`：多行文本输入框（默认 3 行）
+- `LoadingView` / `loading(c)`：旋转加载指示（`setSizeDp` / `setStrokeDp` / `start` / `stop`，attach 自动旋转）
+- `snackbar(anchor, message)` / `snackbar(anchor, message, actionLabel, OnClick)`：底部提示条约 2.5 秒自动消失，可带动作按钮
+- `button(c, label, icon, style, OnClick)` 带图标重载、`setIcon(TextView, Drawable, sizeDp)`
+- `badge(c, text)` / `badge(c, text, bgColor)`：角标
+- `iconRow(c, icon, title, subtitle, OnClick)`：带图标的可点击信息行
+- `datePickerDialog(...)` / `timePickerDialog(...)` / `numberPicker(...)`，新增 `DateCb` / `TimeCb` 接口
+
+### 演示 App
+- 新增 `:demo` 模块（`applicationId io.github.wiselyleo.softui.demo`），包含 `MainActivity` / `SoftUiDemoActivity` / `SettingsDemoActivity`，可直接 `./gradlew :demo:assembleDebug` 构建安装
+- 原 `example/` 目录的两个示例页迁入 `demo/` 模块（包名改为 `io.github.wiselyleo.softui.demo`），`example/` 已删除
+- 演示 App 继承 `SoftUi.BackActivity` 并设置 `android:enableOnBackInvokedCallback="true"`，可体验 Android 14+ 预测返回跟手过渡
+
+### 构建 / 验证
+- 新增组件均带 API 级别守卫并通过 Android Lint（库与 demo 均 0 项）
+- `./gradlew assembleRelease lintRelease testDebugUnitTest :demo:assembleDebug :demo:assembleRelease :demo:lintRelease` 全部通过（单元测试 26 项）
 ## v1.2.0
 
 通用组件补齐（向后兼容，仅新增 API）：

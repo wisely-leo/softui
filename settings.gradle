@@ -15,3 +15,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = 'SoftUi'
+
+// 演示 App（模块路径 :demo，依赖根工程（组件库））
+include ':demo'
