@@ -1,4 +1,17 @@
 # Changelog
+## v1.3.9
+控件毛玻璃增强（重点色彩色毛玻璃）+ 按钮圆角对齐：
+### 控件毛玻璃
+- 带重点色的控件改为对应颜色的彩色毛玻璃：`glass()` 读取控件重点色（优先背景填充色，其次 `TextView` 文字颜色；不透明度低于 0x20 或黑白灰不算重点色），按 `GLASS_ACCENT_ALPHA`（默认 0.72）着色，色相取重点色本身；普通控件仍按 `GLASS_FILL_ALPHA`（0.62）着中性色
+  - 主按钮 / 对话框填充按钮 / 角标（红底）等彩色填充控件 → 各自颜色的彩色毛玻璃
+  - 次按钮等填充中性、文字用强调色的控件 → 强调色毛玻璃
+- 新增包内辅助 `isAccentColor(int)` / `accentColorOf(view, fill)` / `glassTint(fill, accent)`；`GLASS_ACCENT_ALPHA` 可调
+### 组件
+- `button()` 圆角由 14dp 改为 `RADIUS`（默认 22dp，与 `Card` 等控件一致），毛玻璃化后不会和相邻面板圆角不一致而显得突兀
+### 演示 App
+- 版本号更新为 1.3.9（versionCode 10），设置页「更新日志」同步
+### 构建 / 验证
+- 库与 demo 的 Android Lint 均 0 项；单元测试 47 项（新增 `GlassTintTest` 6 项）
 ## v1.3.8
 所有控件支持高斯模糊（复用既有毛玻璃体系）+ 设置业务逻辑补齐：
 ### 控件毛玻璃（复用 StaticGlass / Card.enableGlass）

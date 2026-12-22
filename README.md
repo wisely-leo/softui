@@ -9,7 +9,7 @@
 - 顶栏与页面壳：`scrollingScreen(c, title, onBack)` 自带返回按钮，`headerF(..., left)` 支持左侧控件，`backButton` / `BackButton` 自绘返回按钮
 - **预测返回（Predictive Back）**：`bindBack(view, onBack)` / `bindBack(view, anim, onBack)` 绑定系统返回，Android 14+ 支持跟手水平滑动（左边缘 1:1 跟随手指、提交后补完滑出动画再返回，可自定义 `BackAnim`），并提供 `slideIn` / `slideOut` 与之一致的进入/退出对称动画（上层页面满高滑动，动画时以采样底层页面的毛玻璃背景入场并逐渐实心化，圆角取屏幕圆角，靠面板阴影体现景深；底层页面用 `setUnderlay(view)` 登记作为毛玻璃采样源并在动画期间压暗）；所有页面过渡与组件动画均可打断（新动作 / 手势到来时从当前进度继续）；`SoftUi.BackActivity` 提供返回回调栈（`registerBack`，后注册优先）；`edgeToEdge(Activity)` 提供透明系统栏的 edge-to-edge 布局
 - 通用控件：`button`（主/次/文字三种样式，可带图标）、`progress` / `ProgressView`、`divider`、`emptyState`、`textarea`（多行文本域）、`LoadingView` / `loading`（旋转加载指示）、`snackbar`（底部提示条，可带动作按钮）、`badge`（角标）、`iconRow`（图标 + 标题/副标题 + 箭头行）
-- 毛玻璃：`StaticGlass` / `LiveGlass` / `GlassView` / `blur()` / `blurBehind()`（RenderEffect，API 31+ 自动启用，低版本自动降级）；**控件毛玻璃** `glass(view[, blurDp])` / `glassAll(root[, blurDp])`：复用既有 `StaticGlass` 与 `Card.enableGlass`，任意带圆角实心背景的控件（卡片 / 按钮 / 输入框 / 文本域 / 角标…）都能套上同一套毛玻璃（圆角、着色都从原背景换算）
+- 毛玻璃：`StaticGlass` / `LiveGlass` / `GlassView` / `blur()` / `blurBehind()`（RenderEffect，API 31+ 自动启用，低版本自动降级）；**控件毛玻璃** `glass(view[, blurDp])` / `glassAll(root[, blurDp])`：复用既有 `StaticGlass` 与 `Card.enableGlass`，任意带圆角实心背景的控件（卡片 / 按钮 / 输入框 / 文本域 / 角标…）都能套上同一套毛玻璃（圆角、着色都从原背景换算；带重点色的控件按重点色换成对应颜色的彩色毛玻璃）
 - 对话框与选择器：`infoDialog` / `confirm` / `showPanel`（玻璃面板）/ `colorPickerDialog` / `singleChoiceDialog` / `multiChoiceDialog` / `datePickerDialog` / `timePickerDialog` / `numberPicker`
 - 深浅色主题：`initTheme(Context)` / `applyTheme(boolean)`
 - 常用工具：`dp` / `toggle` / `toggleWithDependents` / `applyFold` / `segmentRow` / `input` / `measureContentHeight` 等
@@ -39,10 +39,12 @@ SoftUi/
 │       ├── SettingsPage.java   # 渲染器：分组卡片 + 依赖折叠 + 自动绑定
 │       ├── UpdateChecker.java  # 检查更新：GitHub Releases + 版本号比较
 │       └── package-info.java
-├── src/test/java/io/github/wiselyleo/softui/settings/   # 纯 JVM 单元测试（JUnit 4）
-│   ├── SettingItemTest.java
-│   ├── SettingsStoreTest.java
-│   └── UpdateCheckerTest.java
+├── src/test/java/io/github/wiselyleo/softui/            # 纯 JVM 单元测试（JUnit 4）
+│   ├── GlassTintTest.java
+│   └── settings/
+│       ├── SettingItemTest.java
+│       ├── SettingsStoreTest.java
+│       └── UpdateCheckerTest.java
 ├── demo/                                                 # 演示 App（:demo 模块，可直接构建安装）
 │   ├── build.gradle
 │   └── src/main/
@@ -243,7 +245,7 @@ public class DemoActivity extends SoftUi.BackActivity {
 | `dp` / `measureContentHeight` / `statusBarH` / `navBarH` | 尺寸工具 |
 | `markPressable` / `pressFeedback` / `markRowGroup` | 按压反馈 |
 | `blur(view, radius)` / `blurBehind(...)` / `clearBackdrop()` / `GlassSyncUnhook()` | 模糊与背景玻璃 |
-| `glass(view)` / `glass(view, blurDp)` | 给控件加毛玻璃背景（复用既有 `StaticGlass` / `Card.enableGlass`）：圆角与填充色从原 `GradientDrawable` 换算，着色按 `GLASS_FILL_ALPHA`（默认 0.62）；返回代表该控件的视图（包了一层容器时返回容器） |
+| `glass(view)` / `glass(view, blurDp)` | 给控件加毛玻璃背景（复用既有 `StaticGlass` / `Card.enableGlass`）：圆角与填充色从原 `GradientDrawable` 换算；带重点色（彩色填充或强调色文字）的控件按 `GLASS_ACCENT_ALPHA`（默认 0.72）着对应颜色的彩色毛玻璃，其余按 `GLASS_FILL_ALPHA`（默认 0.62）着中性色；返回代表该控件的视图（包了一层容器时返回容器） |
 | `glassAll(root)` / `glassAll(root, blurDp)` | 递归给所有带圆角实心背景的控件（卡片 / 按钮 / 输入框 / 文本域 / 角标…）开启毛玻璃（透明背景与 `pressFeedback` 按压层自动跳过），返回处理数量；`GLASS_BLUR_DP`（默认 30dp）可调 |
 | `setToggleChecked(row, v)` / `setRowValue(row, v)` / `setSegmentSelected(row, i)` | 程序化设置行内控件值（滑块会同步更新右侧数值标签） |
 | `findSwitchView` / `findSlider` / `findSegmentedView` / `findEditText` | 在行/容器内查找对应控件 |
@@ -270,6 +272,7 @@ SoftUi.setLogSink(new SoftUi.LogSink() {
 - 如需与 ColorOS Blur Enhance 设置页对接（SharedPreferences `blur_enhance`、`/data/local/tmp/ColorOSBlurEnhance/blur.conf`、广播 `com.wiselyleo.blurenhance.SETCONF`），参考原仓库的 `SettingsStore.java`
 
 ## 版本
+- **v1.3.9** — 控件毛玻璃增强：带重点色（彩色填充 / 强调色文字）的控件换成对应颜色的彩色毛玻璃（`GLASS_ACCENT_ALPHA`）；按钮圆角改为 `RADIUS` 与其它控件对齐（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.8** — 所有控件支持高斯模糊：`glass()` / `glassAll()` 复用既有 `StaticGlass` / `Card.enableGlass` 给任意带圆角背景的控件套毛玻璃；设置业务层补上主题模式、版本信息与更新检查 `UpdateChecker`；演示 App 首页新增「全部控件毛玻璃」开关，设置页示例接入主题切换交叉淡入、背景图选择、检查更新等原仓库设置业务逻辑（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.7** — 一级界面动画期间压暗体现景深；所有动画可打断（页面过渡从当前进度继续、预测返回手势不跳变、折叠 / 面板入场动画可取消续播）；演示 App 新增更换壁纸（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.6** — 景深重构：二级页面满高滑动（不缩放），动画时在内容下方叠一层采样一级页面的毛玻璃背景（类似弹窗玻璃，逐渐实心化）；圆角取屏幕圆角；一级页面不再下沉，改用面板阴影体现景深（详见 [CHANGELOG.md](CHANGELOG.md)）

@@ -107,6 +107,8 @@ public final class SoftUi {
     public static float GLASS_BLUR_DP = 30f;
     /** 控件毛玻璃保留原背景色的不透明度系数（0-1）。 */
     public static float GLASS_FILL_ALPHA = 0.62f;
+    /** 控件毛玻璃带重点色（强调色 / 彩色填充）时的着色不透明度系数（0-1）。 */
+    public static float GLASS_ACCENT_ALPHA = 0.72f;
     public static float HEADER_BLUR   = 30f;
     public static float HEADER_H      = 76f;
     public static float HEADER_GAP    = 12f;
@@ -1616,7 +1618,8 @@ public final class SoftUi {
         float cornerPx = Math.max(0f, shape.getCornerRadius());
         float cornerDp = density > 0f ? cornerPx / density : 0f;
         float radiusDp = blurDp > 0f ? blurDp : GLASS_BLUR_DP;
-        int tint = withAlpha(fill, GLASS_FILL_ALPHA);
+        // 带重点色（强调色填充 / 强调色文字）的控件 → 对应颜色的彩色毛玻璃；其余保持中性毛玻璃
+        int tint = glassTint(fill, accentColorOf(v, fill));
         if (v instanceof Card) {
             ((Card) v).enableGlass(radiusDp, tint);
             try { v.setTag(GLASS_TAG, Boolean.TRUE); } catch (Throwable ignored) {}
@@ -1687,6 +1690,34 @@ public final class SoftUi {
         return n;
     }
 
+    /** 判断颜色是否为「重点色」（高饱和彩色；黑 / 白 / 灰不算）。 */
+    static boolean isAccentColor(int color) {
+        if ((color >>> 24) < 0x20) return false;
+        int r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, b = color & 0xFF;
+        int max = Math.max(r, Math.max(g, b));
+        int min = Math.min(r, Math.min(g, b));
+        return max - min >= 48;
+    }
+    /** 取控件身上的重点色：背景填充色优先，其次 TextView 的文字颜色；都没有返回 0。 */
+    static int accentColorOf(View v, int fill) {
+        if (isAccentColor(fill)) return fill;
+        if (v instanceof android.widget.TextView) {
+            try {
+                android.content.res.ColorStateList csl =
+                        ((android.widget.TextView) v).getTextColors();
+                if (csl != null) {
+                    int tc = csl.getDefaultColor();
+                    if (isAccentColor(tc)) return tc;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return 0;
+    }
+    /** 毛玻璃着色：带重点色的控件用 GLASS_ACCENT_ALPHA 做对应颜色的彩色毛玻璃，其余沿用填充色 + GLASS_FILL_ALPHA。 */
+    static int glassTint(int fill, int accent) {
+        if (accent != 0) return withAlpha(accent, GLASS_ACCENT_ALPHA);
+        return withAlpha(fill, GLASS_FILL_ALPHA);
+    }
     static boolean hasGlassableBg(View v) {
         if (v == null) return false;
         if (v instanceof BackdropView || v instanceof GlassView) return false;
@@ -3278,7 +3309,8 @@ public final class SoftUi {
         final int normalFill = primary ? ACCENT : (plain ? 0x00000000 : BTN_SUBTLE);
         final int pressedFill = primary ? darken(ACCENT, 0.85f) : BTN_SUBTLE_PRESS;
         final int disabledFill = primary ? DISABLED_ACCENT : (plain ? 0x00000000 : 0x0A000000);
-        final float radiusDp = 14f;
+        // 圆角与 Card 等其它控件统一（RADIUS），毛玻璃化后不会和相邻面板圆角不一致而显得突兀
+        final float radiusDp = RADIUS;
         android.graphics.drawable.StateListDrawable sl =
                 new android.graphics.drawable.StateListDrawable();
         sl.addState(new int[]{-android.R.attr.state_enabled},
