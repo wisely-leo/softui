@@ -1766,11 +1766,20 @@ public final class SoftUi {
         msgScroll.addView(tvM, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
+        // 对话框的 inner 为了按压反馈能左右铺满设置了 clipChildren=false，
+        // 这会让 ScrollView 的滚动内容也不再被裁剪（滚出视口的部分会画到标题 / 按钮上）。
+        // 这里用一个默认裁剪的 FrameLayout 把 ScrollView 包住，把滚动视口重新裁掉。
+        final android.widget.FrameLayout msgClip = new android.widget.FrameLayout(ctx);
+        msgClip.setClipChildren(true);
+        msgClip.setClipToPadding(true);
+        msgClip.addView(msgScroll, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         mlp.bottomMargin = dp(ctx, 16f);
-        inner.addView(msgScroll, mlp);
+        inner.addView(msgClip, mlp);
         try {
             int panelW = ctx.getResources().getDisplayMetrics().widthPixels - dp(ctx, 24f);
             int contentW = panelW - dp(ctx, (PAD + 6f) * 2f);
@@ -1781,7 +1790,7 @@ public final class SoftUi {
             int th = tvM.getMeasuredHeight();
             if (th > maxMsgH) {
                 mlp.height = maxMsgH;
-                msgScroll.setLayoutParams(mlp);
+                msgClip.setLayoutParams(mlp);
             }
         } catch (Throwable ignored) {}
     }

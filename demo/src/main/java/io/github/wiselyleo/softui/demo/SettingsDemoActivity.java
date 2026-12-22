@@ -241,7 +241,9 @@ public class SettingsDemoActivity extends BackActivity {
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "v1.3.13\n"
+    private static final String CHANGELOG = "v1.3.14\n"
+            + "· 修复信息对话框滚动内容未被裁切（溢出到标题 / 按钮上）\n"
+            + "v1.3.13\n"
             + "· 对话框列表行按压反馈贴合行高（不再悬空圆角条）\n"
             + "· 组件示例补齐全部公开控件\n"
             + "v1.3.12\n"
