@@ -89,6 +89,9 @@ final class Backdrop {
         View a = forView == null
                 ? (anchor == null ? null : anchor.get())
                 : anchorOf(forView);
+        // 指定了 forView 但本窗口没有壁纸锚点（该窗口没有壁纸，例如只有首页设置了壁纸时的
+        // 二级页面）：不要退回屏幕尺寸去采样全局壁纸，否则首页壁纸会串到二级页面的毛玻璃里。
+        if (forView != null && a == null) return false;
         int aw = 0, ah = 0;
         if (a != null) {
             aw = a.getWidth();

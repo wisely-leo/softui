@@ -1,4 +1,28 @@
 # Changelog
+## v1.3.25
+弹窗（面板）能力补齐，并让面板不再依赖额外 Dialog 窗口：
+### 面板句柄与返回键
+- `showPanel` / `infoDialog` / `confirm` 改为返回 `PanelHandle`（`dismiss()` / `isShowing()` / `setDismissOnScrim()` / `setOnDismissListener()` / `getOverlayView()`），面板退场（点遮罩 / 返回键 / 代码关闭）时回调监听者
+- 新增面板栈：`SoftUi.hasOpenPanel()` / `SoftUi.dismissTopPanel()`；`BackActivity.dispatchBack` / `onBackPressed` 返回时优先关闭最上层面板（API < 33 回退路径）
+- 面板打开期间自动在宿主 Activity 窗口登记返回回调（API 33+ `OnBackInvokedDispatcher`），系统返回键优先关闭面板，关闭后注销，不再依赖宿主自己拦截
+- 面板的返回回调在 API 34+ 改用 `OnBackAnimationCallback`：返回手势开始 / 进度只交给面板（页面不再跟手位移），松手即关闭面板；`BackActivity` 与 `SoftUi.bindBack` 的页面级跟手动画在面板打开时也会跳过，避免「页面和弹窗打架」
+- 面板直接挂在 Activity 的 decorView 上（不创建额外的 Dialog 窗口），不会接管宿主窗口的系统栏（状态栏 / 导航栏）外观
+### 对话框内容与样式
+- `infoDialog` 新增带副标题与可选主操作按钮的重载：`infoDialog(anchor, title, subtitle, message, closeText, actionText, onAction)`
+- `infoDialog` 新增自定义内容重载：`infoDialog(anchor, title, subtitle, View content, closeText, actionText, onAction)`（另有带 `actionColor` 的版本，非 0 时主操作按钮用「浅色填充 + 该色文字」），正文由官方滚动区承载（自动裁剪 / 限高）
+- 抽出 `addDialogContent`：对话框文本消息与自定义内容共用同一个带视口裁剪的官方滚动容器
+- 新增对话框组件标记：`TAG_DIALOG_TITLE` / `TAG_DIALOG_CANCEL` / `TAG_DIALOG_OK` / `TAG_DIALOG_CLOSE` / `TAG_DIALOG_MESSAGE`，调用方（无障碍 / 测试）可定位官方渲染的标题、正文与按钮
+- 新增危险操作按钮样式 `SoftUi.BUTTON_DESTRUCTIVE` 与 `SoftUi.DESTRUCTIVE` 颜色
+- `SoftUi.text(Context, String, float, int)` 与 `SoftUi.roundRect(...)` 改为 public，供调用方在自定义面板里拼装官方风格内容
+### 壁纸按窗口隔离
+- `Backdrop.mapping(View)`：传入的视图所在窗口没有登记壁纸锚点时（例如只有首页设置壁纸时的二级页面），不再退回屏幕尺寸去采样全局壁纸，避免首页壁纸串到二级页面的顶栏 / 弹窗毛玻璃底图里
+### Row 副标题
+- `Row.subtitle(CharSequence)` / `Row.hasSubtitle()`：行标题列改为纵向容器，支持可选副标题（`SUB_SIZE` + `TEXT_SECONDARY` + 2dp 上间距），传 null / 空串可清除
+### 演示 App
+- 版本号更新为 1.3.25（versionCode 26），首页 / 组件示例版本显示与设置页「更新日志」同步
+### 构建 / 验证
+- 库单元测试全过；demo 编译通过
+
 ## v1.3.24
 修复返回一级页面后控件毛玻璃丢失（且不引入任何闪烁）：
 ### 壁纸锚点按窗口登记，一级 / 二级页面互不串用

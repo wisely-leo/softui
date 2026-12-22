@@ -68,7 +68,7 @@ public class MainActivity extends BackActivity {
         root.addView(SoftUi.card(this,
                 SoftUi.infoBlock(this, "SoftUi",
                         "零依赖 Android UI 组件库；本 Demo 演示全部公开组件"),
-                SoftUi.info(this, "版本", "v1.3.24")));
+                SoftUi.info(this, "版本", "v1.3.25")));
         // 全部控件毛玻璃：复用既有 StaticGlass / Card.enableGlass 给所有控件套高斯模糊背景
         DemoPrefs.applyGlass(this, root);
         setContentView(page);

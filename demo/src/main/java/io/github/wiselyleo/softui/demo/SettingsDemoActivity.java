@@ -268,7 +268,12 @@ public class SettingsDemoActivity extends BackActivity {
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "v1.3.24\n"
+    private static final String CHANGELOG = "v1.3.25\n"
+            + "· 面板句柄 / 面板栈与系统返回键统一处理：面板打开时返回只关面板、页面不再跟手位移；面板挂在 decorView 上不新建 Dialog 窗口\n"
+            + "· infoDialog 支持副标题、可选主操作按钮、自定义内容与组件标记；新增危险操作按钮样式 / 颜色，text() 与 roundRect() 公开\n"
+            + "· Backdrop.mapping(View)：本窗口无壁纸锚点时不采样全局壁纸，首页壁纸不再串到二级页顶栏 / 弹窗毛玻璃\n"
+            + "· Row.subtitle / hasSubtitle：行支持可选副标题\n"
+            + "v1.3.24\n"
             + "· 每个窗口各自登记壁纸锚点：一级 / 二级页面同时存在时不再互相串用滑动中的锚点，返回后毛玻璃不再错位 / 丢失\n"
             + "· 返回结束时先在不透明快照仍盖住一级页面期间对齐并重录玻璃层，再移除覆盖层：返回后毛玻璃立即恢复且零闪烁\n"
             + "v1.3.23\n"

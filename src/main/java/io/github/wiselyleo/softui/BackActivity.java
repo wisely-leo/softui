@@ -65,18 +65,22 @@ public class BackActivity extends android.app.Activity {
                 final android.window.OnBackAnimationCallback cb =
                         new android.window.OnBackAnimationCallback() {
                             @Override public void onBackStarted(android.window.BackEvent e) {
+                                // 弹窗面板打开时，返回手势归面板，页面不再跟手位移（否则页面与面板「打架」）
+                                if (SoftUi.hasOpenPanel()) return;
                                 BackEntry en = topEntry();
                                 if (en != null && en.anim != null) {
                                     en.anim.onBackStarted(e.getSwipeEdge());
                                 }
                             }
                             @Override public void onBackProgressed(android.window.BackEvent e) {
+                                if (SoftUi.hasOpenPanel()) return;
                                 BackEntry en = topEntry();
                                 if (en != null && en.anim != null) {
                                     en.anim.onBackProgressed(e.getProgress(), e.getSwipeEdge(), e.getTouchX());
                                 }
                             }
                             @Override public void onBackCancelled() {
+                                if (SoftUi.hasOpenPanel()) return;
                                 BackEntry en = topEntry();
                                 if (en != null && en.anim != null) en.anim.onBackCancelled();
                             }
@@ -119,6 +123,8 @@ public class BackActivity extends android.app.Activity {
     }
     @SuppressWarnings("deprecation")
     private void dispatchBack() {
+        // 弹窗面板打开时返回键优先关闭面板（面板窗口不接收触摸，按键会落到页面）。
+        if (SoftUi.dismissTopPanel()) return;
         BackEntry en = topEntry();
         if (en != null) {
             if (en.anim != null) {
@@ -132,6 +138,7 @@ public class BackActivity extends android.app.Activity {
     }
     @Override @SuppressWarnings("deprecation")
     public void onBackPressed() {
+        if (SoftUi.dismissTopPanel()) return;
         BackEntry en = topEntry();
         if (en != null) {
             if (en.anim != null) {

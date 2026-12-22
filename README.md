@@ -291,6 +291,7 @@ SoftUi.setLogSink(new SoftUi.LogSink() {
 - 如需与 ColorOS Blur Enhance 设置页对接（SharedPreferences `blur_enhance`、`/data/local/tmp/ColorOSBlurEnhance/blur.conf`、广播 `com.wiselyleo.blurenhance.SETCONF`），参考原仓库的 `SettingsStore.java`
 
 ## 版本
+- **v1.3.25** — 面板能力补齐：`showPanel` / `infoDialog` / `confirm` 返回 `PanelHandle`，新增面板栈，面板打开时系统返回键优先关闭面板且页面不跟手位移，面板直接挂 decorView 不再新建 Dialog 窗口；`infoDialog` 支持副标题 / 主操作按钮 / 自定义内容；`Backdrop.mapping(View)` 本窗口无壁纸锚点时不再采样全局壁纸（首页壁纸不串二级页面 / 弹窗毛玻璃）；`Row.subtitle` 行副标题（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.24** — 修复返回一级页面后控件毛玻璃丢失：壁纸锚点按窗口登记（一级 / 二级页面互不串用），返回收尾时在覆盖层仍盖住页面期间同一帧内对齐并重录玻璃层，不闪烁（详见 [CHANGELOG.md](CHANGELOG.md))
 - **v1.3.23** — 去掉 `onResume` 的 `refreshGlass()`（返回时闪一下）；修复点「全部控件毛玻璃」开关在触摸回调里同步重建导致的崩溃；一级页面 `onPause` 时（仍在前台）预抓带毛玻璃的窗口快照，进入二级页 / 预测返回不再洗掉一级页面控件毛玻璃（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.22** — 状态切换（主题 / 控件毛玻璃开关 / 换壁纸）改为就地重建 + 旧快照交叉淡出，不再 `recreate()` 闪烁；预测返回时用 `PixelCopy` 抓一级页面窗口快照，保留其自身毛玻璃（详见 [CHANGELOG.md](CHANGELOG.md)）

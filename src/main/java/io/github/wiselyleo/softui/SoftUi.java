@@ -503,14 +503,14 @@ public final class SoftUi {
         } catch (Throwable ignored) {}
         return dp(c, 24f);
     }
-    static TextView text(Context c, String s, float sp, int color) {
+    public static TextView text(Context c, String s, float sp, int color) {
         TextView t = new TextView(c);
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
         return t;
     }
-    static GradientDrawable roundRect(int fill, float radiusDp, Context c) {
+    public static GradientDrawable roundRect(int fill, float radiusDp, Context c) {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.RECTANGLE);
         d.setColor(fill);
@@ -518,7 +518,7 @@ public final class SoftUi {
         return d;
     }
 
-    static GradientDrawable roundRect(int fill, float radiusDp, int strokeColor,
+    public static GradientDrawable roundRect(int fill, float radiusDp, int strokeColor,
                                              float strokeDp, Context c) {
         GradientDrawable d = roundRect(fill, radiusDp, c);
         if (strokeDp > 0f) d.setStroke(dp(c, strokeDp), strokeColor);
@@ -1298,8 +1298,21 @@ public final class SoftUi {
     /** 弹窗面板入场动画 / 退出中标记（用于可打断）。 */
     private static final int PANEL_ENTER_TAG = "softui_panel_enter".hashCode();
     private static final int PANEL_DISMISS_TAG = "softui_panel_dismiss".hashCode();
+    /** 当前仍挂在窗口上的 SoftUi 面板（用于返回键优先关闭最上层面板）。 */
+    private static final java.util.ArrayList<PanelHandleImpl> ACTIVE_PANELS =
+            new java.util.ArrayList<>();
     /** 弹窗按钮标记：用于判断面板是否带「取消 / 确定」按钮（没有则允许点空白处关闭）。 */
     static final int TAG_DIALOG_BUTTON = 0x7F00B1F2;
+    /** 信息对话框正文标记：让调用方能在面板里定位到消息文本（例如做无障碍/测试 id）。 */
+    public static final int TAG_DIALOG_MESSAGE = 0x7F00B1F3;
+    /** 对话框标题标记（面板标题 TextView）。 */
+    public static final int TAG_DIALOG_TITLE = 0x7F00B1F4;
+    /** 对话框取消按钮标记（addDialogButtons 生成）。 */
+    public static final int TAG_DIALOG_CANCEL = 0x7F00B1F5;
+    /** 对话框确定按钮标记（addDialogButtons 生成）。 */
+    public static final int TAG_DIALOG_OK = 0x7F00B1F6;
+    /** 对话框单关闭按钮标记（addDialogButtons 生成）。 */
+    public static final int TAG_DIALOG_CLOSE = 0x7F00B1F7;
     private static boolean hasDialogButtons(View v) {
         if (v == null) return false;
         try { if (v.getTag(TAG_DIALOG_BUTTON) != null) return true; } catch (Throwable ignored) {}
@@ -1316,10 +1329,10 @@ public final class SoftUi {
         void onConfirm();
     }
 
-    public static void infoDialog(View anchor, String title, String message, String closeText) {
+    public static PanelHandle infoDialog(View anchor, String title, String message, String closeText) {
         final String msg = message;
         final String closeLabel = (closeText == null ? sDialogCloseLabel : closeText);
-        showPanel(anchor, title, 12f, new PanelBuilder() {
+        return showPanel(anchor, title, 12f, new PanelBuilder() {
             @Override public void build(ViewGroup host, final Context ctx,
                                         final LinearLayout inner, android.widget.FrameLayout panel,
                                         final Runnable dismiss) {
@@ -1329,18 +1342,97 @@ public final class SoftUi {
             }
         });
     }
-    public static void confirm(View anchor, String title, String message,
-                               String okText, String cancelText,
-                               final ConfirmCb onConfirm) {
-        confirm(anchor, title, message, okText, cancelText, onConfirm, null);
+    /** 信息对话框（带副标题与可选主操作按钮）：长文本走官方滚动消息区，关闭按钮官方渲染。 */
+    public static PanelHandle infoDialog(View anchor, String title, String subtitle, String message,
+                                         String closeText, String actionText,
+                                         final Runnable onAction) {
+        final String msg = message;
+        final String sub = subtitle;
+        final String actLabel = actionText;
+        final String closeLabel = (closeText == null ? sDialogCloseLabel : closeText);
+        final boolean hasSub = sub != null && sub.length() > 0;
+        final boolean hasAction = actLabel != null && actLabel.length() > 0;
+        return showPanel(anchor, title, hasSub ? 6f : 12f, new PanelBuilder() {
+            @Override public void build(ViewGroup host, final Context ctx,
+                                        final LinearLayout inner, android.widget.FrameLayout panel,
+                                        final Runnable dismiss) {
+                if (hasSub) {
+                    TextView tvSub = text(ctx, sub, SUB_SIZE, TEXT_SECONDARY);
+                    tvSub.setGravity(Gravity.CENTER);
+                    tvSub.setLineSpacing(dp(ctx, 3f), 1f);
+                    LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+                    slp.bottomMargin = dp(ctx, 12f);
+                    inner.addView(tvSub, slp);
+                }
+                addDialogMessage(ctx, inner, msg, Gravity.START);
+                if (hasAction) {
+                    addDialogButtons(ctx, inner, closeLabel, actLabel, dismiss, null, onAction);
+                } else {
+                    addDialogButtons(ctx, inner, closeLabel, null, dismiss, null, null);
+                }
+            }
+        });
     }
-    public static void confirm(View anchor, String title, String message,
-                               String okText, String cancelText,
-                               final ConfirmCb onConfirm, final ConfirmCb onCancel) {
+    /**
+     * 信息对话框（自定义内容）：标题 + 副标题 + 任意内容视图（官方滚动区，自动裁剪 / 限高）
+     * + 关闭按钮与可选主操作按钮。
+     */
+    public static PanelHandle infoDialog(View anchor, String title, String subtitle,
+                                         View content, String closeText,
+                                         String actionText, final Runnable onAction) {
+        return infoDialog(anchor, title, subtitle, content, closeText, actionText, 0, onAction);
+    }
+    /**
+     * 同 {@link #infoDialog(View, String, String, View, String, String, Runnable)}，
+     * actionColor 非 0 时主操作按钮改用「浅色填充 + 该色文字」样式（例如 {@link #DESTRUCTIVE}）。
+     */
+    public static PanelHandle infoDialog(View anchor, String title, String subtitle,
+                                         final View content, String closeText,
+                                         String actionText, final int actionColor,
+                                         final Runnable onAction) {
+        final String sub = subtitle;
+        final String actLabel = actionText;
+        final String closeLabel = (closeText == null ? sDialogCloseLabel : closeText);
+        final boolean hasSub = sub != null && sub.length() > 0;
+        final boolean hasAction = actLabel != null && actLabel.length() > 0;
+        return showPanel(anchor, title, hasSub ? 6f : 12f, new PanelBuilder() {
+            @Override public void build(ViewGroup host, final Context ctx,
+                                        final LinearLayout inner, android.widget.FrameLayout panel,
+                                        final Runnable dismiss) {
+                if (hasSub) {
+                    TextView tvSub = text(ctx, sub, SUB_SIZE, TEXT_SECONDARY);
+                    tvSub.setGravity(Gravity.CENTER);
+                    tvSub.setLineSpacing(dp(ctx, 3f), 1f);
+                    LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+                    slp.bottomMargin = dp(ctx, 12f);
+                    inner.addView(tvSub, slp);
+                }
+                addDialogContent(ctx, inner, content);
+                if (hasAction) {
+                    addDialogButtons(ctx, inner, closeLabel, actLabel, dismiss, null, onAction,
+                            actionColor);
+                } else {
+                    addDialogButtons(ctx, inner, closeLabel, null, dismiss, null, null);
+                }
+            }
+        });
+    }
+    public static PanelHandle confirm(View anchor, String title, String message,
+                                      String okText, String cancelText,
+                                      final ConfirmCb onConfirm) {
+        return confirm(anchor, title, message, okText, cancelText, onConfirm, null);
+    }
+    public static PanelHandle confirm(View anchor, String title, String message,
+                                      String okText, String cancelText,
+                                      final ConfirmCb onConfirm, final ConfirmCb onCancel) {
         final String msg = message;
         final String cancelLabel = (cancelText == null ? sDialogCancelLabel : cancelText);
         final String okLabel = (okText == null ? sDialogOkLabel : okText);
-        showPanel(anchor, title, 12f, new PanelBuilder() {
+        return showPanel(anchor, title, 12f, new PanelBuilder() {
             @Override public void build(ViewGroup host, final Context ctx,
                                         final LinearLayout inner, android.widget.FrameLayout panel,
                                         final Runnable dismiss) {
@@ -1515,7 +1607,139 @@ public final class SoftUi {
         void build(ViewGroup host, Context ctx, LinearLayout inner, android.widget.FrameLayout panel, Runnable dismiss);
     }
 
-    public static void showPanel(final View anchor, String title, float titleBottomMarginDp,
+    /** 面板句柄：showPanel 返回，可关闭面板 / 控制点遮罩关闭 / 监听关闭完成。 */
+    public interface PanelHandle {
+        void dismiss();
+        boolean isShowing();
+        /** true 允许点击遮罩关闭；false 禁止。 */
+        void setDismissOnScrim(boolean allow);
+        /** 面板完全退场（或从窗口脱离）时回调一次。 */
+        void setOnDismissListener(Runnable listener);
+        /** 面板所在的遮罩容器视图（全屏 FrameLayout）。 */
+        View getOverlayView();
+    }
+    private static final class PanelHandleImpl implements PanelHandle {
+        private final View overlayView;
+        private final Runnable dismissRunnable;
+        private Runnable onDismiss;
+        private boolean dismissed;
+        private Object backDispatcher;
+        private Object backCallback;
+        PanelHandleImpl(final View overlayView, final Runnable dismissRunnable, final Context ctx) {
+            this.overlayView = overlayView;
+            this.dismissRunnable = dismissRunnable;
+            ACTIVE_PANELS.add(this);
+            attachBack(ctx);
+            overlayView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View v) {}
+                @Override public void onViewDetachedFromWindow(View v) {
+                    v.removeOnAttachStateChangeListener(this);
+                    fireDismissed();
+                }
+            });
+        }
+        @Override public void dismiss() {
+            if (dismissRunnable != null) dismissRunnable.run();
+        }
+        @Override public boolean isShowing() {
+            return overlayView.getParent() != null
+                    && !Boolean.TRUE.equals(overlayView.getTag(PANEL_DISMISS_TAG));
+        }
+        @Override public void setDismissOnScrim(boolean allow) {
+            if (allow) {
+                overlayView.setOnClickListener(v -> {
+                    if (dismissRunnable != null) dismissRunnable.run();
+                });
+            } else {
+                overlayView.setOnClickListener(null);
+            }
+        }
+        @Override public void setOnDismissListener(Runnable listener) {
+            onDismiss = listener;
+        }
+        @Override public View getOverlayView() {
+            return overlayView;
+        }
+        /** API 33+：面板打开期间在宿主 Activity 窗口登记返回回调，返回键先关闭面板。 */
+        private void attachBack(Context ctx) {
+            if (android.os.Build.VERSION.SDK_INT < 33) return;
+            try {
+                final android.app.Activity a = findActivity(ctx);
+                if (a == null) return;
+                android.view.Window win = a.getWindow();
+                if (win == null) return;
+                final android.window.OnBackInvokedDispatcher d = win.getOnBackInvokedDispatcher();
+                if (d == null) return;
+                // API 34+ 用 OnBackAnimationCallback：手势开始 / 进度都只交给本面板，
+                // 避免宿主页面的预测返回跟手动画插进来和面板「打架」；松手时关闭面板。
+                final android.window.OnBackInvokedCallback cb;
+                if (android.os.Build.VERSION.SDK_INT >= 34) {
+                    cb = new android.window.OnBackAnimationCallback() {
+                        @Override public void onBackStarted(android.window.BackEvent e) {}
+                        @Override public void onBackProgressed(android.window.BackEvent e) {}
+                        @Override public void onBackCancelled() {}
+                        @Override public void onBackInvoked() {
+                            unregisterBack();
+                            if (dismissRunnable != null) dismissRunnable.run();
+                        }
+                    };
+                } else {
+                    cb = new android.window.OnBackInvokedCallback() {
+                        @Override public void onBackInvoked() {
+                            unregisterBack();
+                            if (dismissRunnable != null) dismissRunnable.run();
+                        }
+                    };
+                }
+                d.registerOnBackInvokedCallback(
+                        android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
+                backDispatcher = d;
+                backCallback = cb;
+            } catch (Throwable ignored) {}
+        }
+        private void unregisterBack() {
+            Object cb = backCallback;
+            Object d = backDispatcher;
+            backCallback = null;
+            backDispatcher = null;
+            if (cb == null || d == null) return;
+            if (android.os.Build.VERSION.SDK_INT < 33) return;
+            try {
+                ((android.window.OnBackInvokedDispatcher) d)
+                        .unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) cb);
+            } catch (Throwable ignored) {}
+        }
+        void fireDismissed() {
+            if (dismissed) return;
+            dismissed = true;
+            unregisterBack();
+            ACTIVE_PANELS.remove(this);
+            Runnable l = onDismiss;
+            if (l != null) {
+                try { l.run(); } catch (Throwable ignored) {}
+            }
+        }
+    }
+    /** 当前窗口是否存在已打开的 SoftUi 面板。 */
+    public static boolean hasOpenPanel() {
+        for (int i = ACTIVE_PANELS.size() - 1; i >= 0; i--) {
+            if (ACTIVE_PANELS.get(i).isShowing()) return true;
+        }
+        return false;
+    }
+    /** 关闭最上层 SoftUi 面板；有关闭返回 true（用于返回键优先关闭面板）。 */
+    public static boolean dismissTopPanel() {
+        for (int i = ACTIVE_PANELS.size() - 1; i >= 0; i--) {
+            PanelHandleImpl p = ACTIVE_PANELS.get(i);
+            if (p.isShowing()) {
+                p.dismiss();
+                return true;
+            }
+            ACTIVE_PANELS.remove(i);
+        }
+        return false;
+    }
+    public static PanelHandle showPanel(final View anchor, String title, float titleBottomMarginDp,
                                  final PanelBuilder builder) {
         try {
 
@@ -1528,7 +1752,7 @@ public final class SoftUi {
                 v0 = (View) pp;
             }
             if (host == null) host = resolveHost(anchor);
-            if (host == null) return;
+            if (host == null) return null;
             final ViewGroup fhost = host;
             final Context ctx = host.getContext();
             final android.widget.ScrollView sample = scrollerOf(host);
@@ -1581,6 +1805,7 @@ public final class SoftUi {
                 TextView tvT = text(ctx, title, BODY_SIZE + 2f, TEXT_PRIMARY);
                 tvT.setTypeface(tvT.getTypeface(), android.graphics.Typeface.BOLD);
                 tvT.setGravity(Gravity.CENTER);
+                try { tvT.setTag(TAG_DIALOG_TITLE, Boolean.TRUE); } catch (Throwable ignored) {}
                 LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 tlp.bottomMargin = dp(ctx, titleBottomMarginDp);
@@ -1588,7 +1813,11 @@ public final class SoftUi {
             }
 
             final LiveGlass[] glassRef = new LiveGlass[1];
-            final Runnable dismiss = () -> dismissPanelRaw(fhost, overlay, panel, ctx, glassRef[0]);
+            final PanelHandleImpl[] handleRef = new PanelHandleImpl[1];
+            final Runnable dismiss = () -> dismissPanelRaw(fhost, overlay, panel, ctx,
+                    glassRef[0], handleRef[0]);
+            final PanelHandleImpl handle = new PanelHandleImpl(overlay, dismiss, ctx);
+            handleRef[0] = handle;
 
             if (builder != null) {
                 builder.build(fhost, ctx, inner, panel, dismiss);
@@ -1678,13 +1907,16 @@ public final class SoftUi {
             });
             enter.start();
             panel.setTag(PANEL_ENTER_TAG, enter);
+            return handle;
         } catch (Throwable t) {
             reportError("SoftUi", "showPanel failed", t);
+            return null;
         }
     }
 
     private static void dismissPanelRaw(final ViewGroup host, final View overlayView,
-                                        final View panelView, final Context ctx, final LiveGlass glass) {
+                                        final View panelView, final Context ctx,
+                                        final LiveGlass glass, final PanelHandleImpl handle) {
         try {
             if (overlayView.getParent() == null) return;
             if (Boolean.TRUE.equals(overlayView.getTag(PANEL_DISMISS_TAG))) return;
@@ -1703,6 +1935,7 @@ public final class SoftUi {
                     .setListener(new android.animation.AnimatorListenerAdapter() {
                         @Override public void onAnimationEnd(android.animation.Animator a) {
                             try { host.removeView(overlayView); } catch (Throwable ignored) {}
+                            if (handle != null) handle.fireDismissed();
                         }
                     }).start();
         } catch (Throwable ignored) {}
@@ -1793,17 +2026,26 @@ public final class SoftUi {
         TextView tvM = text(ctx, msg, SUB_SIZE + 2f, TEXT_SECONDARY);
         tvM.setGravity(gravity);
         tvM.setLineSpacing(dp(ctx, 5f), 1f);
+        try { tvM.setTag(TAG_DIALOG_MESSAGE, Boolean.TRUE); } catch (Throwable ignored) {}
+        addDialogContent(ctx, inner, tvM);
+    }
+    /**
+     * 对话框自定义内容区：把内容视图放进官方滚动容器（自动裁剪视口并限高）。
+     * 对话框的 inner 为了按压反馈能左右铺满设置了 clipChildren=false，
+     * 这会让 ScrollView 的滚动内容也不再被裁剪（滚出视口的部分会画到标题 / 按钮上）。
+     * 这里用一个默认裁剪的 FrameLayout 把 ScrollView 包住，把滚动视口重新裁掉。
+     */
+    private static void addDialogContent(final Context ctx, final LinearLayout inner,
+                                         final View content) {
+        if (content == null) return;
         final android.widget.ScrollView msgScroll = new android.widget.ScrollView(ctx);
         msgScroll.setVerticalFadingEdgeEnabled(true);
         msgScroll.setFadingEdgeLength(dp(ctx, 20f));
         msgScroll.setVerticalScrollBarEnabled(false);
         msgScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        msgScroll.addView(tvM, new ViewGroup.LayoutParams(
+        msgScroll.addView(content, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
-        // 对话框的 inner 为了按压反馈能左右铺满设置了 clipChildren=false，
-        // 这会让 ScrollView 的滚动内容也不再被裁剪（滚出视口的部分会画到标题 / 按钮上）。
-        // 这里用一个默认裁剪的 FrameLayout 把 ScrollView 包住，把滚动视口重新裁掉。
         final android.widget.FrameLayout msgClip = new android.widget.FrameLayout(ctx);
         msgClip.setClipChildren(true);
         msgClip.setClipToPadding(true);
@@ -1818,11 +2060,11 @@ public final class SoftUi {
         try {
             int panelW = ctx.getResources().getDisplayMetrics().widthPixels - dp(ctx, 24f);
             int contentW = panelW - dp(ctx, (PAD + 6f) * 2f);
-            tvM.measure(
+            content.measure(
                     View.MeasureSpec.makeMeasureSpec(contentW, View.MeasureSpec.AT_MOST),
                     View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
             int maxMsgH = Math.round(ctx.getResources().getDisplayMetrics().heightPixels * 0.55f);
-            int th = tvM.getMeasuredHeight();
+            int th = content.getMeasuredHeight();
             if (th > maxMsgH) {
                 mlp.height = maxMsgH;
                 msgClip.setLayoutParams(mlp);
@@ -1834,11 +2076,19 @@ public final class SoftUi {
                                          final String cancelLabel, final String okLabel,
                                          final Runnable dismiss,
                                          final Runnable onCancel, final Runnable onOk) {
+        addDialogButtons(ctx, inner, cancelLabel, okLabel, dismiss, onCancel, onOk, 0);
+    }
+    private static void addDialogButtons(final Context ctx, final LinearLayout inner,
+                                         final String cancelLabel, final String okLabel,
+                                         final Runnable dismiss,
+                                         final Runnable onCancel, final Runnable onOk,
+                                         final int okColor) {
         LinearLayout btnRow = new LinearLayout(ctx);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
         btnRow.setGravity(Gravity.BOTTOM);
         if (okLabel == null) {
             TextView btnClose = dialogButton(ctx, cancelLabel, ACCENT, true, true);
+            try { btnClose.setTag(TAG_DIALOG_CLOSE, Boolean.TRUE); } catch (Throwable ignored) {}
             btnClose.setOnClickListener(v -> {
                 dismiss.run();
                 if (onOk != null) {
@@ -1849,6 +2099,7 @@ public final class SoftUi {
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 46f)));
         } else {
             TextView btnCancel = dialogButton(ctx, cancelLabel, TEXT_SECONDARY, false, true);
+            try { btnCancel.setTag(TAG_DIALOG_CANCEL, Boolean.TRUE); } catch (Throwable ignored) {}
             btnCancel.setOnClickListener(v -> {
                 dismiss.run();
                 if (onCancel != null) {
@@ -1858,7 +2109,11 @@ public final class SoftUi {
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(ctx, 46f), 1f);
             clp.rightMargin = dp(ctx, 8f);
             btnRow.addView(btnCancel, clp);
-            TextView btnOk = dialogButton(ctx, okLabel, ACCENT, true, true);
+            // okColor 非 0：浅色填充 + 该色文字（危险操作按钮）；否则沿用强调色填充主按钮
+            TextView btnOk = okColor != 0
+                    ? dialogButton(ctx, okLabel, okColor, false, true)
+                    : dialogButton(ctx, okLabel, ACCENT, true, true);
+            try { btnOk.setTag(TAG_DIALOG_OK, Boolean.TRUE); } catch (Throwable ignored) {}
             btnOk.setOnClickListener(v -> {
                 dismiss.run();
                 if (onOk != null) {
@@ -2137,6 +2392,10 @@ public final class SoftUi {
     public static final int BUTTON_SECONDARY = 1;
     /** 按钮样式：文字按钮（无填充、强调色文字）。 */
     public static final int BUTTON_PLAIN = 2;
+    /** 按钮样式：危险操作（浅色填充、红字）。 */
+    public static final int BUTTON_DESTRUCTIVE = 3;
+    /** 危险操作色。 */
+    public static final int DESTRUCTIVE = 0xFFFF3B30;
     /** 通用按钮（默认主按钮样式）。返回 TextView，可继续 setEnabled() / setText()。 */
     public static TextView button(Context c, String label, final OnClick cb) {
         return button(c, label, BUTTON_PRIMARY, cb);
@@ -2145,6 +2404,8 @@ public final class SoftUi {
     public static TextView button(Context c, String label, int style, final OnClick cb) {
         final boolean primary = style == BUTTON_PRIMARY;
         final boolean plain = style == BUTTON_PLAIN;
+        final boolean destructive = style == BUTTON_DESTRUCTIVE;
+        final int fg = destructive ? DESTRUCTIVE : ACCENT;
         final int normalFill = primary ? ACCENT : (plain ? 0x00000000 : BTN_SUBTLE);
         final int pressedFill = primary ? darken(ACCENT, 0.85f) : BTN_SUBTLE_PRESS;
         final int disabledFill = primary ? DISABLED_ACCENT
@@ -2161,13 +2422,13 @@ public final class SoftUi {
                 roundRect(pressedFill, radiusDp, c));
         sl.addState(new int[]{}, roundRect(normalFill, radiusDp, c));
         TextView b = text(c, label == null ? "" : label, BODY_SIZE,
-                primary ? 0xFFFFFFFF : ACCENT);
+                primary ? 0xFFFFFFFF : fg);
         b.setGravity(Gravity.CENTER);
         b.setTypeface(b.getTypeface(), android.graphics.Typeface.BOLD);
         b.setTextColor(new android.content.res.ColorStateList(
                 new int[][]{{-android.R.attr.state_enabled}, {}},
-                new int[]{primary ? 0x99FFFFFF : DISABLED_ACCENT,
-                        primary ? 0xFFFFFFFF : ACCENT}));
+                new int[]{primary ? 0x99FFFFFF : (destructive ? 0x66FF3B30 : DISABLED_ACCENT),
+                        primary ? 0xFFFFFFFF : fg}));
         b.setBackground(sl);
         int ph = dp(c, 20f), pv = dp(c, 11f);
         b.setPadding(ph, pv, ph, pv);
@@ -2563,14 +2824,18 @@ public final class SoftUi {
                 final android.window.OnBackAnimationCallback cb =
                         new android.window.OnBackAnimationCallback() {
                             @Override public void onBackStarted(android.window.BackEvent e) {
+                                // 弹窗面板打开时，返回手势归面板，页面不再跟手位移（否则页面与面板「打架」）
+                                if (SoftUi.hasOpenPanel()) return;
                                 if (anim != null) anim.onBackStarted(e.getSwipeEdge());
                             }
                             @Override public void onBackProgressed(android.window.BackEvent e) {
+                                if (SoftUi.hasOpenPanel()) return;
                                 if (anim != null) {
                                     anim.onBackProgressed(e.getProgress(), e.getSwipeEdge(), e.getTouchX());
                                 }
                             }
                             @Override public void onBackCancelled() {
+                                if (SoftUi.hasOpenPanel()) return;
                                 if (anim != null) anim.onBackCancelled();
                             }
                             @Override public void onBackInvoked() {
