@@ -143,6 +143,11 @@ public class BackActivity extends android.app.Activity {
             super.onBackPressed();
         }
     }
+    @Override protected void onPause() {
+        super.onPause();
+        // 一级页面在这里（窗口仍在前台）预抓带毛玻璃的快照，供二级页过渡的模糊覆盖层使用
+        try { SoftUi.onActivityPaused(this); } catch (Throwable ignored) {}
+    }
     @Override protected void onDestroy() {
         releaseDispatcher();
         backStack.clear();

@@ -68,13 +68,12 @@ public class MainActivity extends BackActivity {
         root.addView(SoftUi.card(this,
                 SoftUi.infoBlock(this, "SoftUi",
                         "零依赖 Android UI 组件库；本 Demo 演示全部公开组件"),
-                SoftUi.info(this, "版本", "v1.3.22")));
+                SoftUi.info(this, "版本", "v1.3.23")));
         // 全部控件毛玻璃：复用既有 StaticGlass / Card.enableGlass 给所有控件套高斯模糊背景
         DemoPrefs.applyGlass(this, root);
         setContentView(page);
         SoftUi.setUnderlay(page);
         anchorBackdrop();
-        SoftUi.refreshGlass();
         int y = restoreScrollY;
         restoreScrollY = -1;
         if (y > 0) {
@@ -107,8 +106,6 @@ public class MainActivity extends BackActivity {
         // 登记首页为底层页面：二级页面滑入/滑出/预测返回时作为毛玻璃采样源并压暗（同时复位）
         SoftUi.setUnderlay(page);
         anchorBackdrop();
-        // 从二级页面返回后重新对齐采样源 / 偏移，并强制刷新所有玻璃层
-        SoftUi.refreshGlass();
     }
 
     @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
@@ -167,7 +164,10 @@ public class MainActivity extends BackActivity {
     private void toggleGlass(boolean on) {
         DemoPrefs.setGlassControls(this, on);
         SoftUi.toast(this, on ? "已开启全部控件毛玻璃" : "已关闭全部控件毛玻璃");
-        rebuild();
+        // 开关回调是在 Switch.onTouchEvent 里同步触发的：这里直接 rebuild（setContentView）
+        // 会在 ViewGroup 派发触摸事件途中拆掉整棵 View 树 → 崩溃；post 到下一帧再重建
+        if (page != null) page.post(this::rebuild);
+        else rebuild();
     }
     private void chooseWallpaper() {
         SoftUi.singleChoiceDialog(page, "更换壁纸",

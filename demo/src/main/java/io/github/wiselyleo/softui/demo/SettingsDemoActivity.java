@@ -64,9 +64,7 @@ public class SettingsDemoActivity extends BackActivity {
         super.onResume();
         if (SoftUi.resolveDark(this, store == null ? SettingsStore.THEME_SYSTEM : store.getThemeMode()) != builtDark) {
             rebuild();   // 就地重建（不 recreate，避免窗口闪烁）
-            return;
         }
-        SoftUi.refreshGlass();
     }
     @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
@@ -192,7 +190,6 @@ public class SettingsDemoActivity extends BackActivity {
         fadeSnapshot = snapshotView(rootView);
         restoreScrollY = SoftUi.scrollY(rootView);
         buildUi();
-        SoftUi.refreshGlass();
     }
 
     /** 把旧页面截图盖在新页面上并淡出（380ms Decelerate，同原仓库主题交叉淡入）。 */
@@ -271,7 +268,11 @@ public class SettingsDemoActivity extends BackActivity {
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "v1.3.22\n"
+    private static final String CHANGELOG = "v1.3.23\n"
+            + "· 去掉 onResume 的 refreshGlass（返回时重绘玻璃层会闪一下）\n"
+            + "· 修复点「全部控件毛玻璃」开关崩溃（触摸回调里同步重建→拆 View 树）；改为 post 到下一帧\n"
+            + "· 一级页面 onPause 时仍在前台：预抓 PixelCopy 窗口快照（含毛玻璃），二级页过渡不再洗掉一级页面毛玻璃\n"
+            + "v1.3.22\n"
             + "· 状态切换改为就地重建 + 旧快照淡出：不再 recreate，主题切换 / 控件毛玻璃开关 / 换壁纸不闪烁；旧版「闪白」的 recreate 淡入已移除\n"
             + "· 预测返回时用 PixelCopy 抓一级页面窗口（保留其毛玻璃），不再是软件重绘把毛玻璃洗掉\n"
             + "v1.3.21\n"

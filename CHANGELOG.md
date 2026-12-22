@@ -1,4 +1,19 @@
 # Changelog
+## v1.3.23
+去掉多余的玻璃层刷新 + 修复开关点击崩溃 + 进入二级页面不再洗掉一级页面毛玻璃：
+### 去掉 onResume 的 refreshGlass（消除返回时闪一下）
+- v1.3.21 为「返回后毛玻璃恢复」加的 `SoftUi.refreshGlass()` 已不再需要，但它在返回时会把所有玻璃层重绘一次（闪一下）；现从首页 / 组件示例 / 设置页的 `onResume`（以及首页 `buildPage`、设置页 `rebuild`）全部移除，只保留 `setUnderlay` / `anchorBackdrop`
+### 修复点「全部控件毛玻璃」开关崩溃
+- 根因：`Switch.onTouchEvent` 在 `ACTION_UP` 里**同步**回调 `toggleGlass()` → `rebuild()` → `setContentView()`，把正在派发触摸事件的 View 树整棵拆掉，父容器 `ViewGroup.dispatchTouchEvent` 还拿着旧子 View 列表继续遍历 → 越界崩溃；点行正常是因为行的点击走 `View.onTouchEvent` 里的 `post(mPerformClick)`（异步，不在派发途中）
+- 修复：`MainActivity.toggleGlass` 改为 `page.post(this::rebuild)`，下一帧再重建
+### 进入二级页面不再清掉一级页面的控件毛玻璃
+- 根因：上一版 `UnderlayBlurView` 在过渡开始时才 `PixelCopy` 抓一级页面窗口，但此时它已退到后台，这种窗口抓不到带 `RenderEffect` 的画面，于是退回软件 `View.draw()`（不渲染 GlassView 毛玻璃）→ 覆盖层一出现就把毛玻璃“洗掉”
+- 修复：新增“前景预抓”——`BackActivity.onPause`（窗口仍在前台、画面完整）→ `SoftUi.onActivityPaused()` 用 `PixelCopy` 抓一张 1/2 分辨率的窗口快照（含 GlassView 毛玻璃）存起来；过渡时 `UnderlayBlurView` 优先用它填充（`fillFromPreSnapshot`）；若过渡比快照先开始，则挂起等回调（`preSnapWaiter`）；两者都没有才退回现抓（后台窗口 PixelCopy / 软件绘制）
+- `UnderlayBlurView` 改用一级页面（而非上层页面）的 Context 创建
+### 演示 App
+- 版本号更新为 1.3.23（versionCode 24），首页 / 组件示例版本显示与设置页「更新日志」同步
+### 构建 / 验证
+- 库与 demo 的 Android Lint 均 0 项；单元测试 48 项全过
 ## v1.3.22
 消除状态切换闪烁 + 预测返回期间保留一级页面毛玻璃：
 ### 状态切换不再闪烁

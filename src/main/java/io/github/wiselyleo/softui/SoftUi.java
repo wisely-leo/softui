@@ -2642,6 +2642,13 @@ public final class SoftUi {
     /** 下层（一级）页面渐进模糊覆盖层（每个 underlay 一份：一次性快照 + 固定模糊半径，只调 alpha）。 */
     private static final java.util.WeakHashMap<View, UnderlayBlurView> underlayBlurs =
             new java.util.WeakHashMap<>();
+    /** 一级页面「前景快照」(v1.3.23)：onPause 时窗口仍在前台先抓一次带毛玻璃的画面，过渡时直接复用。 */
+    private static java.lang.ref.WeakReference<View> preSnapView;
+    private static android.graphics.Bitmap preSnapBuf;
+    private static int preSnapSrcW, preSnapSrcH;
+    private static boolean preSnapPending;
+    private static long preSnapAt;
+    private static java.lang.ref.WeakReference<UnderlayBlurView> preSnapWaiter;
     /** 圆角随进度变化的面板 outline（半径由 applyDepth 写入）。 */
     private static final class DepthOutline extends android.view.ViewOutlineProvider {
         final float[] radius = new float[1];
@@ -2757,7 +2764,40 @@ public final class SoftUi {
                     ViewGroup.LayoutParams.MATCH_PARENT));
             base.setAlpha(1f);
             top.setAlpha(0f);
+            // 优先用 onPause 时（还处前台）预抓的带毛玻璃快照；没抓到就等它（过渡比快照先开始的竞态），
+            // 都没有才退回现抓（后台窗口 PixelCopy / 软件绘制）。
+            if (fillFromPreSnapshot()) return;
+            if (preSnapPending
+                    && android.os.SystemClock.uptimeMillis() - preSnapAt < 500L) {
+                preSnapWaiter = new java.lang.ref.WeakReference<>(this);
+                return;
+            }
             captureHardware(source, c, bw, bh);
+        }
+        /** 用 onPause 预抓的前景快照（含 GlassView 毛玻璃）填充 buf。 */
+        private boolean fillFromPreSnapshot() {
+            final View src = srcRef.get();
+            if (src == null || preSnapBuf == null || preSnapBuf.isRecycled()) return false;
+            if (preSnapView == null || preSnapView.get() != src) return false;
+            if (preSnapSrcW != srcW || preSnapSrcH != srcH) return false;
+            try {
+                android.graphics.Canvas cc = new android.graphics.Canvas(buf);
+                cc.drawBitmap(preSnapBuf, null,
+                        new android.graphics.Rect(0, 0, buf.getWidth(), buf.getHeight()),
+                        new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+                cc.setBitmap(null);
+            } catch (Throwable ignored) {
+                return false;
+            }
+            markReady();
+            return true;
+        }
+        /** onPause 预抓完成时回调（过渡已建好覆盖层在等快照的竞态）。 */
+        void onPreSnapshotReady(final boolean ok) {
+            if (disposed) return;
+            if (ok && fillFromPreSnapshot()) return;
+            View src = srcRef.get();
+            if (src != null) captureHardware(src, getContext(), buf.getWidth(), buf.getHeight());
         }
         /** 用 PixelCopy 抓一级页面窗口（GPU 合成结果，含其 GlassView 毛玻璃），失败再退回软件绘制。 */
         private void captureHardware(final View source, final android.content.Context c,
@@ -3010,6 +3050,82 @@ public final class SoftUi {
             }
         } catch (Throwable ignored) {}
     }
+    /**
+     * 一级页面 onPause（窗口仍在前台、画面完整）时预抓一张带毛玻璃的窗口快照。
+     * 退到后台后再 PixelCopy 抓不到带 RenderEffect 的画面，只能退回软件绘制（会把毛玻璃洗掉）。
+     */
+    static void onActivityPaused(final android.app.Activity a) {
+        try {
+            if (a == null || android.os.Build.VERSION.SDK_INT < 31) return;
+            final View u = underlay();
+            if (u == null) return;
+            if (findActivity(u.getContext()) != a) return;
+            android.view.Window win = a.getWindow();
+            if (win == null) return;
+            final View decor = win.getDecorView();
+            final int ww = decor == null ? 0 : decor.getWidth();
+            final int wh = decor == null ? 0 : decor.getHeight();
+            if (ww <= 0 || wh <= 0) return;
+            final android.graphics.Bitmap full = android.graphics.Bitmap.createBitmap(
+                    ww, wh, android.graphics.Bitmap.Config.ARGB_8888);
+            final int[] loc = new int[2];
+            try { u.getLocationInWindow(loc); } catch (Throwable ignored) {}
+            preSnapPending = true;
+            preSnapAt = android.os.SystemClock.uptimeMillis();
+            android.view.PixelCopy.request(win, full,
+                    result -> onPreSnapshot(u, full,
+                            result == android.view.PixelCopy.SUCCESS, loc),
+                    new android.os.Handler(android.os.Looper.getMainLooper()));
+        } catch (Throwable ignored) {
+            preSnapPending = false;
+        }
+    }
+    private static void onPreSnapshot(final View u, final android.graphics.Bitmap full,
+                                      final boolean ok, final int[] loc) {
+        preSnapPending = false;
+        android.graphics.Bitmap out = null;
+        try {
+            if (ok) {
+                int w = u.getWidth(), h = u.getHeight();
+                if (w > 0 && h > 0) {
+                    int bw = Math.max(1, w / 2), bh = Math.max(1, h / 2);
+                    out = android.graphics.Bitmap.createBitmap(
+                            bw, bh, android.graphics.Bitmap.Config.ARGB_8888);
+                    int l = Math.max(0, loc[0]), t = Math.max(0, loc[1]);
+                    int r = Math.min(full.getWidth(), l + w);
+                    int b2 = Math.min(full.getHeight(), t + h);
+                    if (r - l <= 0 || b2 - t <= 0) {
+                        l = 0; t = 0; r = full.getWidth(); b2 = full.getHeight();
+                    }
+                    android.graphics.Canvas cc = new android.graphics.Canvas(out);
+                    cc.drawBitmap(full,
+                            new android.graphics.Rect(l, t, r, b2),
+                            new android.graphics.Rect(0, 0, bw, bh),
+                            new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+                    cc.setBitmap(null);
+                    preSnapSrcW = w;
+                    preSnapSrcH = h;
+                }
+            }
+        } catch (Throwable ignored) {
+            out = null;
+        } finally {
+            try { full.recycle(); } catch (Throwable ignored) {}
+            if (out != null) {
+                android.graphics.Bitmap old = preSnapBuf;
+                preSnapBuf = out;
+                preSnapView = new java.lang.ref.WeakReference<>(u);
+                if (old != null && old != out && !old.isRecycled()) {
+                    try { old.recycle(); } catch (Throwable ignored) {}
+                }
+            }
+        }
+        UnderlayBlurView waiter = preSnapWaiter == null ? null : preSnapWaiter.get();
+        preSnapWaiter = null;
+        if (waiter != null && waiter.isFor(u)) {
+            try { waiter.onPreSnapshotReady(out != null); } catch (Throwable ignored) {}
+        }
+    }
     private static View underlay() {
         java.lang.ref.WeakReference<View> r = underlayRef;
         View v = (r == null) ? null : r.get();
@@ -3093,7 +3209,7 @@ public final class SoftUi {
                         android.view.ViewParent up = u.getParent();
                         if (up instanceof android.widget.FrameLayout && u.isAttachedToWindow()) {
                             try {
-                                bv = new UnderlayBlurView(c, u);
+                                bv = new UnderlayBlurView(u.getContext(), u);
                                 ((ViewGroup) up).addView(bv,
                                         new ViewGroup.LayoutParams(
                                                 ViewGroup.LayoutParams.MATCH_PARENT,
