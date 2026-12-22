@@ -2713,9 +2713,10 @@ public final class SoftUi {
     }
     /**
      * 下层（一级）页面「随覆盖度渐强 / 渐弱」的高斯模糊覆盖层：
-     * 一次性快照 + 预置的多级固定模糊半径层；动画期间只在相邻两级之间做不透明混合
+     * 硬件快照（PixelCopy 抓取一级页面窗口画面，保留其自身 GlassView 的 RenderEffect 毛玻璃）
+     * + 预置的多级固定模糊半径层；动画期间只在相邻两级之间做不透明混合
      * （底层始终不透明，不是“半透明模糊图”），不逐帧改动模糊核，因此不会像素颤抖，
-     * 也能呈现真正的模糊强度渐变（而不是透明度渐变）。
+     * 也不会用软件重绘快照把一级页面自己的毛玻璃“洗掉”。
      */
     private static final class UnderlayBlurView extends android.widget.FrameLayout {
         private static final int LEVELS = 8;
@@ -2723,6 +2724,9 @@ public final class SoftUi {
         private final android.graphics.Bitmap buf;
         private final int srcW, srcH;
         private final BlurLayer base, top;
+        /** 快照是否已就绪（未就绪前覆盖层不可见，让一级页面保持原样）。 */
+        private final boolean[] ready = new boolean[1];
+        private boolean disposed;
         private int baseLevel = -1, topLevel = -1;
         private int dimAlpha = 0;
         UnderlayBlurView(final android.content.Context c, final View source) {
@@ -2739,14 +2743,12 @@ public final class SoftUi {
             int bw = Math.max(1, w / sc), bh = Math.max(1, h / sc);
             buf = android.graphics.Bitmap.createBitmap(
                     bw, bh, android.graphics.Bitmap.Config.ARGB_8888);
-            android.graphics.Canvas cc = new android.graphics.Canvas(buf);
-            cc.scale(1f / sc, 1f / sc);
-            try { source.draw(cc); } catch (Throwable ignored) {}
-            cc.setBitmap(null);
             setClickable(false);
             setFocusable(false);
-            base = new BlurLayer(c, this, buf, srcW, srcH);
-            top = new BlurLayer(c, this, buf, srcW, srcH);
+            // 快照完成前不可见：避免覆盖层（含压暗）被 PixelCopy 拍进快照，也避免闪一下
+            setVisibility(INVISIBLE);
+            base = new BlurLayer(c, this, buf, srcW, srcH, ready);
+            top = new BlurLayer(c, this, buf, srcW, srcH, ready);
             addView(base, new android.widget.FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT));
@@ -2755,6 +2757,81 @@ public final class SoftUi {
                     ViewGroup.LayoutParams.MATCH_PARENT));
             base.setAlpha(1f);
             top.setAlpha(0f);
+            captureHardware(source, c, bw, bh);
+        }
+        /** 用 PixelCopy 抓一级页面窗口（GPU 合成结果，含其 GlassView 毛玻璃），失败再退回软件绘制。 */
+        private void captureHardware(final View source, final android.content.Context c,
+                                     final int bw, final int bh) {
+            if (android.os.Build.VERSION.SDK_INT < 31) { captureSoftware(source, bw, bh); return; }
+            android.view.Window win = null;
+            try {
+                android.app.Activity act = findActivity(source.getContext());
+                if (act != null) win = act.getWindow();
+            } catch (Throwable ignored) {}
+            if (win == null) { captureSoftware(source, bw, bh); return; }
+            try {
+                // PixelCopy 的位图尺寸必须和窗口一致：按窗口根视图尺寸创建，再按 source 在窗口里的位置裁剪缩放
+                final View decor = win.getDecorView();
+                final int ww = Math.max(1, decor == null ? srcW : decor.getWidth());
+                final int wh = Math.max(1, decor == null ? srcH : decor.getHeight());
+                final android.graphics.Bitmap full = android.graphics.Bitmap.createBitmap(
+                        ww, wh, android.graphics.Bitmap.Config.ARGB_8888);
+                final int[] loc = new int[2];
+                try { source.getLocationInWindow(loc); } catch (Throwable ignored) {}
+                android.view.PixelCopy.request(win, full,
+                        result -> onCaptured(full, result == android.view.PixelCopy.SUCCESS,
+                                source, bw, bh, loc),
+                        new android.os.Handler(android.os.Looper.getMainLooper()));
+            } catch (Throwable t) {
+                captureSoftware(source, bw, bh);
+            }
+        }
+        private void onCaptured(final android.graphics.Bitmap full, final boolean ok,
+                                final View source, final int bw, final int bh,
+                                final int[] loc) {
+            try {
+                if (disposed) return;
+                if (ok) {
+                    // full 是整窗截图：把 source 所在区域（窗口坐标）映射到 1/2 分辨率的 buf
+                    int l = Math.max(0, loc[0]), t = Math.max(0, loc[1]);
+                    int r = Math.min(full.getWidth(), l + srcW);
+                    int b = Math.min(full.getHeight(), t + srcH);
+                    if (r - l <= 0 || b - t <= 0) {
+                        l = 0; t = 0; r = full.getWidth(); b = full.getHeight();
+                    }
+                    android.graphics.Canvas cc = new android.graphics.Canvas(buf);
+                    android.graphics.Paint pt = new android.graphics.Paint(
+                            android.graphics.Paint.FILTER_BITMAP_FLAG);
+                    cc.drawBitmap(full,
+                            new android.graphics.Rect(l, t, r, b),
+                            new android.graphics.Rect(0, 0, buf.getWidth(), buf.getHeight()), pt);
+                    cc.setBitmap(null);
+                    markReady();
+                } else {
+                    captureSoftware(source, bw, bh);
+                }
+            } catch (Throwable ignored) {
+                captureSoftware(source, bw, bh);
+            } finally {
+                try { full.recycle(); } catch (Throwable ignored) {}
+            }
+        }
+        private void captureSoftware(final View source, final int bw, final int bh) {
+            if (disposed) return;
+            try {
+                android.graphics.Canvas cc = new android.graphics.Canvas(buf);
+                cc.scale((float) bw / Math.max(1, srcW), (float) bh / Math.max(1, srcH));
+                source.draw(cc);
+                cc.setBitmap(null);
+            } catch (Throwable ignored) {}
+            markReady();
+        }
+        private void markReady() {
+            if (disposed) return;
+            ready[0] = true;
+            setVisibility(VISIBLE);
+            base.invalidate();
+            top.invalidate();
         }
         boolean isFor(View src) { return srcRef.get() == src; }
         /** 覆盖度 0~1：0 = 完全清晰，1 = 最大模糊；整体始终不透明，只改变真实模糊级别。 */
@@ -2781,6 +2858,7 @@ public final class SoftUi {
             if (dimAlpha > 0) cv.drawColor(dimAlpha << 24);
         }
         void dispose() {
+            disposed = true;
             try {
                 if (buf != null && !buf.isRecycled()) buf.recycle();
             } catch (Throwable ignored) {}
@@ -2794,15 +2872,17 @@ public final class SoftUi {
             private final int[] locA = new int[2], locB = new int[2];
             private final int srcW, srcH;
             private final java.lang.ref.WeakReference<View> srcRef;
+            private final boolean[] ready;
             private final float blurMaxPx;
             private int level = -1;
             BlurLayer(android.content.Context c, UnderlayBlurView owner,
-                      android.graphics.Bitmap buf, int srcW, int srcH) {
+                      android.graphics.Bitmap buf, int srcW, int srcH, boolean[] ready) {
                 super(c);
                 this.buf = buf;
                 this.srcW = srcW;
                 this.srcH = srcH;
                 this.srcRef = owner.srcRef;
+                this.ready = ready;
                 this.blurMaxPx = dp(c, UNDERLAY_BLUR_DP);
                 setWillNotDraw(false);
                 setClickable(false);
@@ -2823,7 +2903,7 @@ public final class SoftUi {
                 } catch (Throwable ignored) {}
             }
             @Override protected void onDraw(android.graphics.Canvas cv) {
-                if (buf == null || buf.isRecycled()) return;
+                if (!ready[0] || buf == null || buf.isRecycled()) return;
                 View src = srcRef.get();
                 if (src == null) return;
                 src.getLocationInWindow(locA);

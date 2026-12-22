@@ -39,11 +39,6 @@ public class SettingsDemoActivity extends BackActivity {
 
     private static final int REQ_PICK_BG = 1001;
     private static final String REPO = "wisely-leo/softui";
-    /** 系统深浅色切换后 recreate：重建的页面淡入（同原仓库 sFadeOnCreate）。 */
-    private static boolean sFadeOnCreate = false;
-    /** 重建后要恢复的滚动位置（同原仓库 sScrollY：跨 recreate 保留）。 */
-    private static int sScrollY = 0;
-
     private SettingsStore store;
     private SettingsPage page;
     private View rootView;
@@ -60,7 +55,7 @@ public class SettingsDemoActivity extends BackActivity {
         super.onCreate(savedInstanceState);
         // 1) 持久化：使用应用私有 SharedPreferences（同名 key 自动记忆；无参构造为内存实现）
         store = new SettingsStore(this, DemoPrefs.SETTINGS_FILE);
-        // 主题切换触发的 recreate 不重放滑入动画（同原仓库）
+        // 只有首次进入才滑入；主题切换是就地重建，不重放滑入动画
         firstCreate = savedInstanceState == null;
         buildUi();
     }
@@ -68,8 +63,7 @@ public class SettingsDemoActivity extends BackActivity {
     @Override protected void onResume() {
         super.onResume();
         if (SoftUi.resolveDark(this, store == null ? SettingsStore.THEME_SYSTEM : store.getThemeMode()) != builtDark) {
-            sFadeOnCreate = true;
-            recreate();
+            rebuild();   // 就地重建（不 recreate，避免窗口闪烁）
             return;
         }
         SoftUi.refreshGlass();
@@ -77,15 +71,13 @@ public class SettingsDemoActivity extends BackActivity {
     @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         // 系统深色模式切换：清单声明 configChanges="uiMode"，由本方法按 store 的主题模式重新应用主题；
-        // 明暗真的变了就 recreate()，滚动位置记到 static，新页面淡入（同原仓库做法）
+        // 明暗真的变了就就地重建（不 recreate，避免窗口闪烁）
         int mode = store == null ? SettingsStore.THEME_SYSTEM : store.getThemeMode();
         boolean targetDark = SoftUi.resolveDark(this, mode);
-        SoftUi.initTheme(this, mode);
         if (targetDark != builtDark) {
-            sScrollY = SoftUi.scrollY(rootView);
-            sFadeOnCreate = true;
-            recreate();
+            rebuild();
         } else {
+            SoftUi.initTheme(this, mode);
             SoftUi.edgeToEdge(this);
         }
     }
@@ -155,21 +147,12 @@ public class SettingsDemoActivity extends BackActivity {
         if (firstCreate) {
             firstCreate = false;
             SoftUi.slideIn(rootView);   // 从右侧平滑滑入
-            sScrollY = 0;               // 全新打开：不恢复上次退出时的滚动位置
         } else {
-            int y = restoreScrollY > 0 ? restoreScrollY : sScrollY;
+            int y = restoreScrollY;
             restoreScrollY = -1;
-            sScrollY = 0;
             if (y > 0) {
                 final int target = y;
                 rootView.post(() -> SoftUi.scrollToY(rootView, target));
-            }
-            if (sFadeOnCreate) {        // 主题切换 recreate 后淡入（420ms Decelerate，同原仓库）
-                sFadeOnCreate = false;
-                rootView.setAlpha(0f);
-                rootView.animate().alpha(1f).setDuration(420)
-                        .setInterpolator(new android.view.animation.DecelerateInterpolator())
-                        .start();
             }
         }
         if (fadeSnapshot != null) {
@@ -209,6 +192,7 @@ public class SettingsDemoActivity extends BackActivity {
         fadeSnapshot = snapshotView(rootView);
         restoreScrollY = SoftUi.scrollY(rootView);
         buildUi();
+        SoftUi.refreshGlass();
     }
 
     /** 把旧页面截图盖在新页面上并淡出（380ms Decelerate，同原仓库主题交叉淡入）。 */
@@ -287,7 +271,10 @@ public class SettingsDemoActivity extends BackActivity {
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "v1.3.21\n"
+    private static final String CHANGELOG = "v1.3.22\n"
+            + "· 状态切换改为就地重建 + 旧快照淡出：不再 recreate，主题切换 / 控件毛玻璃开关 / 换壁纸不闪烁；旧版「闪白」的 recreate 淡入已移除\n"
+            + "· 预测返回时用 PixelCopy 抓一级页面窗口（保留其毛玻璃），不再是软件重绘把毛玻璃洗掉\n"
+            + "v1.3.21\n"
             + "· 深色毛玻璃补齐：输入框 / 文本域 / 次按钮 / 文字按钮等中性控件改用深色玻璃\n"
             + "· 下层渐进模糊去掉透明度渐变：多级固定模糊半径不透明混合，真正渐强 / 渐弱且不抖\n"
             + "· 修复切换二级页面后毛玻璃偶发不恢复（清理残留模糊覆盖层 + 返回时刷新玻璃）\n"
@@ -296,9 +283,9 @@ public class SettingsDemoActivity extends BackActivity {
             + "· 一级页面模糊方向：入场（覆盖）渐强、退场 / 预测返回滑出渐弱\n"
             + "· 修复模糊像素颤抖：改用固定半径模糊覆盖层，只改 alpha\n"
             + "v1.3.19\n"
-            + "· 修复 Snackbar 尺寸异常（LiveGlass 把提示条撑成满屏）：外层改用 GlassBox 按内容测量"
-            + "· 深色模式补齐 NumberPicker / ColorSlider / Slider / 按钮禁用态"
-            + "· 预测返回：一级页面随返回进度逐渐高斯模糊（API 31+）"
+            + "· 修复 Snackbar 尺寸异常（LiveGlass 把提示条撑成满屏）：外层改用 GlassBox 按内容测量\n"
+            + "· 深色模式补齐 NumberPicker / ColorSlider / Slider / 按钮禁用态\n"
+            + "· 预测返回：一级页面随返回进度逐渐高斯模糊（API 31+）\n"
             + "v1.3.18\n"
             + "· 修复系统切换深浅色后毛玻璃「冻结」：滚动监听改为每个滚动容器各自挂一份"
             + "· Snackbar 补上毛玻璃（LiveGlass 采样页面内容 + 壁纸，同对话框面板）"

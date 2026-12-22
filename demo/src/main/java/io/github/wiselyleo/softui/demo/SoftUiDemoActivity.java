@@ -5,12 +5,15 @@
 package io.github.wiselyleo.softui.demo;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -28,8 +31,12 @@ public class SoftUiDemoActivity extends BackActivity {
     private View page;
     /** 当前页面构建时的主题明暗（用于主题变化后判断是否重建）。 */
     private boolean builtDark;
-    /** 主题切换 recreate：重建的页面淡入（同原仓库 sFadeOnCreate）。 */
-    private static boolean sFadeOnCreate = false;
+    /** 就地重建时的旧页面截图：盖在新页面上淡出，避免 recreate 造成的闪烁。 */
+    private Bitmap fadeSnapshot;
+    /** 就地重建后要恢复的滚动位置。 */
+    private int restoreScrollY = -1;
+    /** 返回栈句柄：重建页面时先注销旧页面，避免返回动画指向已废弃的页面。 */
+    private SoftUi.BackHandle backHandle;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -37,14 +44,15 @@ public class SoftUiDemoActivity extends BackActivity {
         SoftUi.initTheme(this, DemoPrefs.themeMode(this));
         builtDark = SoftUi.DARK;
         SoftUi.edgeToEdge(this);
-
+        buildPage(savedInstanceState == null);
+    }
+    /** 按当前主题 / 壁纸 / 控件毛玻璃开关构建组件示例（就地重建时复用它）。 */
+    private void buildPage(boolean animateSlideIn) {
         // 页面壳：毛玻璃顶栏 + 返回按钮（壁纸作为毛玻璃背景底图）
         android.graphics.Bitmap wall = Wallpapers.current(this);
         page = (wall != null)
                 ? SoftUi.scrollingScreen(this, "组件示例", wall, this::close)
                 : SoftUi.scrollingScreen(this, "组件示例", this::close);
-        // 系统返回 / 预测返回手势与返回按钮同一行为（Android 14+ 跟手水平滑动）
-        SoftUi.bindBack(page, this::finish);
         LinearLayout root = SoftUi.contentOf(page);
         if (root == null) return;
 
@@ -98,7 +106,7 @@ public class SoftUiDemoActivity extends BackActivity {
         // 3.1) 信息展示
         root.addView(SoftUi.group(this, "信息展示"));
         root.addView(SoftUi.card(this,
-                SoftUi.info(this, "版本", "v1.3.21"),
+                SoftUi.info(this, "版本", "v1.3.22"),
                 SoftUi.infoSub(this, "带副标题的行", "标题 + 副标题 + 右侧内容",
                         SoftUi.badge(this, "新", 0xFF34C759)),
                 SoftUi.infoBlock(this, "信息块", "标题 + 说明文字"),
@@ -219,23 +227,37 @@ public class SoftUiDemoActivity extends BackActivity {
         // 全部控件毛玻璃（来自首页开关）：复用既有 StaticGlass / Card.enableGlass
         DemoPrefs.applyGlass(this, root);
         setContentView(page);
-        if (savedInstanceState == null) {
-            SoftUi.slideIn(page);   // 从右侧平滑滑入
-        } else if (sFadeOnCreate) { // 主题切换 recreate 后淡入（420ms Decelerate，同原仓库）
-            page.setAlpha(0f);
-            page.animate().alpha(1f).setDuration(420)
-                    .setInterpolator(new android.view.animation.DecelerateInterpolator())
-                    .start();
+        if (backHandle != null) backHandle.unregister();
+        // 系统返回 / 预测返回手势与返回按钮同一行为（Android 14+ 跟手水平滑动）
+        backHandle = SoftUi.bindBack(page, this::finish);
+        if (animateSlideIn) {
+            SoftUi.slideIn(page);   // 首次进入：从右侧平滑滑入
+        } else {
+            int y = restoreScrollY;
+            restoreScrollY = -1;
+            if (y > 0) {
+                final int target = y;
+                page.post(() -> SoftUi.scrollToY(page, target));
+            }
+            if (fadeSnapshot != null) {
+                crossFade(fadeSnapshot);
+                fadeSnapshot = null;
+            }
         }
-        sFadeOnCreate = false;
     }
-
+    /** 就地重建页面：先截旧页面截图，重建后盖在新页面上淡出（380ms），不销毁窗口、不闪烁。 */
+    private void rebuild() {
+        fadeSnapshot = snapshotView(page);
+        restoreScrollY = SoftUi.scrollY(page);
+        SoftUi.initTheme(this, DemoPrefs.themeMode(this));
+        builtDark = SoftUi.DARK;
+        SoftUi.edgeToEdge(this);
+        buildPage(false);
+    }
     @Override protected void onResume() {
         super.onResume();
         if (SoftUi.resolveDark(this, DemoPrefs.themeMode(this)) != builtDark) {
-            sFadeOnCreate = true;
-            recreate();
-            return;
+            rebuild();
         }
         SoftUi.refreshGlass();
     }
@@ -244,13 +266,40 @@ public class SoftUiDemoActivity extends BackActivity {
         super.onConfigurationChanged(newConfig);
         int mode = DemoPrefs.themeMode(this);
         boolean targetDark = SoftUi.resolveDark(this, mode);
-        SoftUi.initTheme(this, mode);
         if (targetDark != builtDark) {
-            sFadeOnCreate = true;
-            recreate();
+            rebuild();
         } else {
+            SoftUi.initTheme(this, mode);
             SoftUi.edgeToEdge(this);
         }
+    }
+    /** 把页面画到 Bitmap（就地重建交叉淡出用）；失败返回 null。 */
+    private Bitmap snapshotView(View v) {
+        try {
+            if (v == null || v.getWidth() <= 0 || v.getHeight() <= 0) return null;
+            Bitmap bmp = Bitmap.createBitmap(v.getWidth(), v.getHeight(),
+                    Bitmap.Config.ARGB_8888);
+            Canvas cv = new Canvas(bmp);
+            v.draw(cv);
+            return bmp;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+    /** 旧页面截图盖在新页面上淡出（同设置页 rebuild 的交叉淡入做法）。 */
+    private void crossFade(Bitmap snapshot) {
+        if (!(page instanceof ViewGroup) || snapshot == null || snapshot.isRecycled()) return;
+        final ViewGroup shell = (ViewGroup) page;
+        final ImageView mask = new ImageView(this);
+        mask.setImageBitmap(snapshot);
+        mask.setScaleType(ImageView.ScaleType.FIT_XY);
+        mask.setAlpha(1f);
+        shell.addView(mask, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        mask.animate().alpha(0f).setDuration(380)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                .withEndAction(() -> shell.removeView(mask))
+                .start();
     }
     /** 顶栏返回按钮：向右滑出（与预测返回方向一致）后关闭页面。 */
     private void close() {

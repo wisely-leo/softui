@@ -1,4 +1,19 @@
 # Changelog
+## v1.3.22
+消除状态切换闪烁 + 预测返回期间保留一级页面毛玻璃：
+### 状态切换不再闪烁
+- 三个页面（首页 / 组件示例 / 设置页）的 `recreate()` 全部改为**就地重建**：先截旧页面快照 → 重新初始化主题并重建页面 → 旧快照盖在新页面上 380ms `Decelerate` 淡出；窗口不销毁重建，不再闪一下；重建后恢复滚动位置
+- 首页 / 组件示例删除静态 `sFadeOnCreate` / `sScrollY`；组件示例新增 `BackHandle`，重建时先注销旧页面返回回调再给新页面 `bindBack`（避免返回动画指向废弃页面）
+- 设置页同样去掉 `recreate()`（`onResume` / `onConfigurationChanged` 主题不一致均走 `rebuild()`），与首页、组件示例保持一致
+- 控件毛玻璃开关、更换 / 恢复壁纸、清除背景图、主题模式切换等入口统一走 `rebuild()`；窗口背景保持 `ColorDrawable(SoftUi.CANVAS)`
+### 预测返回：一级页面毛玻璃不再被“洗掉”
+- 根因：`UnderlayBlurView` 用软件 `View.draw(Canvas)` 抓一级页面快照，软件绘制不渲染子控件 `GlassView` 的 `RenderEffect`，等于把一级页面的毛玻璃洗成了无模糊图
+- 修复：快照改用 `PixelCopy.request(window, …)` 抓取一级页面窗口的 GPU 合成结果（保留其 `GlassView` 毛玻璃），失败才退回软件绘制；按窗口尺寸截图并按 `source` 在窗口的位置裁剪缩放到 1/2 分辨率缓冲
+- 快照就绪前覆盖层 `INVISIBLE`（不遮住一级页面，也不会把自己拍进快照），就绪后 `VISIBLE`；`dispose()` 标记后回调直接返回
+### 演示 App
+- 版本号更新为 1.3.22（versionCode 23），首页 / 组件示例版本显示与设置页「更新日志」同步
+### 构建 / 验证
+- 库与 demo 的 Android Lint 均 0 项；单元测试 48 项全过
 ## v1.3.21
 深色毛玻璃补齐 + 下层渐进模糊改为真实模糊级别渐变 + 返回后毛玻璃恢复 + 状态切换闪白修复：
 ### 控件深色毛玻璃
