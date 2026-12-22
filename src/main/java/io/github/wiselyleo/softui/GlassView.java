@@ -106,7 +106,12 @@ public abstract class GlassView extends android.widget.FrameLayout {
     final void cacheLocation() {
         try {
             View bd = Backdrop.anchor == null ? null : Backdrop.anchor.get();
-            if (bd == null) return;
+            if (bd == null) {
+                // 没有登记壁纸视图（或已被回收）：退化为屏幕坐标，别让玻璃层整个不画
+                relX = 0;
+                relY = 0;
+                return;
+            }
             getLocationInWindow(GlassSync.LOC2);
             bd.getLocationInWindow(GlassSync.LOC1);
             relX = GlassSync.LOC2[0] - GlassSync.LOC1[0];

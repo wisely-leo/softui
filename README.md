@@ -291,6 +291,7 @@ SoftUi.setLogSink(new SoftUi.LogSink() {
 - 如需与 ColorOS Blur Enhance 设置页对接（SharedPreferences `blur_enhance`、`/data/local/tmp/ColorOSBlurEnhance/blur.conf`、广播 `com.wiselyleo.blurenhance.SETCONF`），参考原仓库的 `SettingsStore.java`
 
 ## 版本
+- **v1.3.16** — `snackbar` 改为 SoftUi 组件样式（主题配色 / `RADIUS` 圆角 / 强调色动作）；修复系统切换深色模式后毛玻璃失效（壁纸锚点未布局时退回屏幕尺寸映射）（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.15** — 修复预测返回滑动时露出纯色窗口背景（应露出被压暗的上一页）；修复系统深色模式切换（`configChanges="uiMode"` + `onConfigurationChanged` 就地重建、首页也跟随设置页主题模式、状态栏图标跟随主题）（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.10** — 彩色毛玻璃改为半透明（`GLASS_ACCENT_ALPHA` 0.5）并且文字按钮也可毛玻璃化；毛玻璃化后保留按钮按压反馈；文本输入框 / 文本域圆角改为 `RADIUS` 与其它控件对齐（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.9** — 控件毛玻璃增强：带重点色（彩色填充 / 强调色文字）的控件换成对应颜色的彩色毛玻璃（`GLASS_ACCENT_ALPHA`）；按钮圆角改为 `RADIUS` 与其它控件对齐（详见 [CHANGELOG.md](CHANGELOG.md)）

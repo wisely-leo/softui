@@ -258,7 +258,10 @@ public class SettingsDemoActivity extends BackActivity {
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "v1.3.15\n"
+    private static final String CHANGELOG = "v1.3.16\n"
+            + "· Snackbar 改为 SoftUi 组件样式（主题配色 / RADIUS 圆角 / 强调色动作）\n"
+            + "· 修复系统切换深色后毛玻璃失效（壁纸锚点未布局时退回屏幕尺寸）\n"
+            + "v1.3.15\n"
             + "· 修复预测返回时露出的是纯色窗口背景而非被压暗的上一页\n"
             + "· 修复系统深色模式切换：不再重建页面重放滑入，首页也跟随主题模式\n"
             + "v1.3.14\n"

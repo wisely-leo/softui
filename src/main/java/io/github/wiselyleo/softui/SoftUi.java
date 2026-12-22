@@ -2005,11 +2005,13 @@ public final class SoftUi {
             final Context ctx = fhost.getContext();
             final LinearLayout bar = hRow(ctx);
             bar.setTag("softui:snackbar");
-            bar.setBackground(roundRect(0xE6242426, 14f, ctx));
-            int ph = dp(ctx, 16f), pv = dp(ctx, 12f);
+            // 与 Card / 按钮 / 对话框同一套样式：主题填充 + RADIUS 圆角 + 主题文字色 + 强调色动作
+            bar.setBackground(roundRect(DIALOG_FILL, RADIUS, ctx));
+            bar.setElevation(dp(ctx, 6f));
+            int ph = dp(ctx, PAD), pv = dp(ctx, 12f);
             bar.setPadding(ph, pv, ph, pv);
             bar.setClickable(true);
-            TextView msg = text(ctx, message, BODY_SIZE - 1f, 0xFFFFFFFF);
+            TextView msg = text(ctx, message, BODY_SIZE, TEXT_PRIMARY);
             msg.setMaxLines(3);
             msg.setEllipsize(android.text.TextUtils.TruncateAt.END);
             bar.addView(msg, new LinearLayout.LayoutParams(
@@ -2024,8 +2026,14 @@ public final class SoftUi {
                 } catch (Throwable ignored) {}
             };
             if (actionLabel != null && actionLabel.length() > 0) {
-                TextView btn = text(ctx, actionLabel, BODY_SIZE - 1f, 0xFF64D2FF);
+                TextView btn = text(ctx, actionLabel, BODY_SIZE, ACCENT);
                 btn.setTypeface(btn.getTypeface(), android.graphics.Typeface.BOLD);
+                android.graphics.drawable.StateListDrawable bsl =
+                        new android.graphics.drawable.StateListDrawable();
+                bsl.addState(new int[]{android.R.attr.state_pressed},
+                        roundRect(BTN_SUBTLE_PRESS, RADIUS, ctx));
+                bsl.addState(new int[]{}, roundRect(0x00000000, RADIUS, ctx));
+                btn.setBackground(bsl);
                 btn.setClickable(true);
                 btn.setFocusable(true);
                 int bh = dp(ctx, 10f), bv = dp(ctx, 6f);
@@ -2048,8 +2056,8 @@ public final class SoftUi {
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.gravity = Gravity.BOTTOM;
-            lp.leftMargin = dp(ctx, 12f);
-            lp.rightMargin = dp(ctx, 12f);
+            lp.leftMargin = dp(ctx, SIDE);
+            lp.rightMargin = dp(ctx, SIDE);
             lp.bottomMargin = navBarH(ctx) + dp(ctx, 16f);
             fhost.addView(bar, lp);
             bar.setAlpha(0f);

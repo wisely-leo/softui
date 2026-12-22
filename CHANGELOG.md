@@ -1,4 +1,14 @@
 # Changelog
+## v1.3.16
+Snackbar 样式统一 + 暗色模式毛玻璃修复：
+### Snackbar
+- `SoftUi.snackbar` 改为与其它组件一致的样式：背景用主题 `DIALOG_FILL`（深浅色自动适配，不再写死深灰 0xE6242426）、圆角用 `RADIUS`（22dp）、文字用 `TEXT_PRIMARY`、动作文字用 `ACCENT`（按下有与按钮一致的按压反馈）；左右边距改为 `SIDE` 与卡片对齐；加 6dp 投影
+### 毛玻璃
+- 修复系统切换深色模式后毛玻璃失效：切主题时后台 Activity 会重建，它的新 `BackdropView` 还没测量（宽高为 0）就把全局壁纸锚点顶替了，`Backdrop.mapping()` 算不出映射尺寸导致所有玻璃层直接不画；现在锚点未布局时回退用屏幕尺寸计算映射（`GlassView.cacheLocation` 对 anchor 为空也回退到屏幕坐标），并保留原有锚点正常路径
+### 演示 App
+- 版本号更新为 1.3.16（versionCode 17），首页版本显示与设置页「更新日志」同步
+### 构建 / 验证
+- 库与 demo 的 Android Lint 均 0 项；单元测试 47 项全过
 ## v1.3.15
 预测返回动画 + 系统深色模式切换修复：
 ### 预测返回

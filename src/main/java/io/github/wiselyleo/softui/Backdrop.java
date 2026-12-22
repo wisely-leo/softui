@@ -27,6 +27,8 @@ final class Backdrop {
 
     static java.lang.ref.WeakReference<View> anchor;
     static final float[] MAP = new float[3];
+    /** 上次登记时屏幕尺寸：anchor 还没测量/布局时用它兜底计算映射。 */
+    static int screenW, screenH;
     private Backdrop() {}
     static void setSource(android.graphics.Bitmap b, View anchorView) {
         if (src != b) {
@@ -35,15 +37,34 @@ final class Backdrop {
                       + " id=" + Integer.toHexString(System.identityHashCode(b))));
         }
         src = b;
-        if (anchorView != null) anchor = new java.lang.ref.WeakReference<>(anchorView);
+        if (anchorView != null) {
+            anchor = new java.lang.ref.WeakReference<>(anchorView);
+            try {
+                android.util.DisplayMetrics dm = anchorView.getResources().getDisplayMetrics();
+                if (dm != null && dm.widthPixels > 0 && dm.heightPixels > 0) {
+                    screenW = dm.widthPixels;
+                    screenH = dm.heightPixels;
+                }
+            } catch (Throwable ignored) {}
+        }
     }
     static boolean ready() {
         return src != null && !src.isRecycled();
     }
     static boolean mapping() {
+        if (!ready()) return false;
         View a = anchor == null ? null : anchor.get();
-        if (a == null || !ready()) return false;
-        int aw = a.getWidth(), ah = a.getHeight();
+        int aw = 0, ah = 0;
+        if (a != null) {
+            aw = a.getWidth();
+            ah = a.getHeight();
+        }
+        // 后台 Activity 重建时 anchor 可能还没测量/布局（宽高为 0）：退回屏幕尺寸，
+        // 避免毛玻璃因为拿不到映射尺寸而整个不画（系统切换深色后毛玻璃失效）。
+        if (aw <= 0 || ah <= 0) {
+            aw = screenW;
+            ah = screenH;
+        }
         if (aw <= 0 || ah <= 0) return false;
         int bw = src.getWidth(), bh = src.getHeight();
         if (bw <= 0 || bh <= 0) return false;
