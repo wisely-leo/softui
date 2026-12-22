@@ -48,6 +48,15 @@ public class SettingsDemoActivity extends SoftUi.BackActivity {
                 })
                 .buildPage();
         rootView = page.root();
+        android.graphics.Bitmap wall = Wallpapers.current(this);
+        if (wall != null && rootView instanceof android.view.ViewGroup) {
+            SoftUi.BackdropView backdrop = new SoftUi.BackdropView(this);
+            backdrop.setBitmap(wall);
+            ((android.view.ViewGroup) rootView).addView(backdrop, 0,
+                    new android.widget.FrameLayout.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+        }
         setContentView(rootView);
         SoftUi.bindBack(rootView, this::finish);
         SoftUi.slideIn(rootView);   // 从右侧平滑滑入

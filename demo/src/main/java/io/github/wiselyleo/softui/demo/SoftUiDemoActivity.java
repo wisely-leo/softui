@@ -25,8 +25,11 @@ public class SoftUiDemoActivity extends SoftUi.BackActivity {
         SoftUi.initTheme(this);
         SoftUi.edgeToEdge(this);
 
-        // 页面壳：毛玻璃顶栏 + 返回按钮
-        page = SoftUi.scrollingScreen(this, "组件示例", this::close);
+        // 页面壳：毛玻璃顶栏 + 返回按钮（壁纸作为毛玻璃背景底图）
+        android.graphics.Bitmap wall = Wallpapers.current(this);
+        page = (wall != null)
+                ? SoftUi.scrollingScreen(this, "组件示例", wall, this::close)
+                : SoftUi.scrollingScreen(this, "组件示例", this::close);
         // 系统返回 / 预测返回手势与返回按钮同一行为（Android 14+ 跟手水平滑动）
         SoftUi.bindBack(page, this::finish);
         LinearLayout root = SoftUi.contentOf(page);

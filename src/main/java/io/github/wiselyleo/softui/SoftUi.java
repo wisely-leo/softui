@@ -2103,7 +2103,12 @@ public final class SoftUi {
                 holder.setLayoutParams(lp);
             });
             va.addListener(new android.animation.AnimatorListenerAdapter() {
+                private boolean cancelled;
+                @Override public void onAnimationCancel(android.animation.Animator a) {
+                    cancelled = true;
+                }
                 @Override public void onAnimationEnd(android.animation.Animator a) {
+                    if (cancelled) return;
                     lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
                     holder.setLayoutParams(lp);
                     Card.requestRefresh(holder);
@@ -2122,7 +2127,12 @@ public final class SoftUi {
                 holder.setLayoutParams(lp);
             });
             va.addListener(new android.animation.AnimatorListenerAdapter() {
+                private boolean cancelled;
+                @Override public void onAnimationCancel(android.animation.Animator a) {
+                    cancelled = true;
+                }
                 @Override public void onAnimationEnd(android.animation.Animator a) {
+                    if (cancelled) return;
                     lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
                     holder.setLayoutParams(lp);
                     holder.setVisibility(View.GONE);
@@ -2134,6 +2144,9 @@ public final class SoftUi {
         }
     }
     private static final int FOLD_ANIM_TAG = "softui_fold_anim".hashCode();
+    /** 弹窗面板入场动画 / 退出中标记（用于可打断）。 */
+    private static final int PANEL_ENTER_TAG = "softui_panel_enter".hashCode();
+    private static final int PANEL_DISMISS_TAG = "softui_panel_dismiss".hashCode();
 
     public interface ConfirmCb {
         void onConfirm();
@@ -2415,6 +2428,8 @@ public final class SoftUi {
             overlay.addView(panel, plp);
 
             final int[] curMargin = { baseBottom };
+            final android.animation.ValueAnimator[] insetAnim =
+                    new android.animation.ValueAnimator[1];
             overlay.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
                 @Override public android.view.WindowInsets onApplyWindowInsets(View v, android.view.WindowInsets insets) {
                     int ime = 0;
@@ -2423,9 +2438,11 @@ public final class SoftUi {
                     }
                     final int toMargin = (ime > 0) ? ime + dp(ctx, 12f) : baseBottom;
                     if (toMargin == curMargin[0]) return insets;
-                    android.animation.ValueAnimator va =
-                            android.animation.ValueAnimator.ofInt(curMargin[0], toMargin);
                     curMargin[0] = toMargin;
+                    if (insetAnim[0] != null) insetAnim[0].cancel();
+                    android.animation.ValueAnimator va =
+                            android.animation.ValueAnimator.ofInt(plp.bottomMargin, toMargin);
+                    insetAnim[0] = va;
                     va.setDuration(200);
                     va.setInterpolator(new android.view.animation.DecelerateInterpolator());
                     va.addUpdateListener(a -> {
@@ -2477,6 +2494,7 @@ public final class SoftUi {
                 if (g != null) g.doTick();
             });
             enter.start();
+            panel.setTag(PANEL_ENTER_TAG, enter);
         } catch (Throwable t) {
             reportError("SoftUi", "showPanel failed", t);
         }
@@ -2486,6 +2504,14 @@ public final class SoftUi {
                                         final View panelView, final Context ctx, final LiveGlass glass) {
         try {
             if (overlayView.getParent() == null) return;
+            if (Boolean.TRUE.equals(overlayView.getTag(PANEL_DISMISS_TAG))) return;
+            overlayView.setTag(PANEL_DISMISS_TAG, Boolean.TRUE);
+            // 可打断：取消仍在进行的入场动画，从当前位置继续滑出 / 淡出
+            Object enterTag = panelView.getTag(PANEL_ENTER_TAG);
+            if (enterTag instanceof android.animation.ValueAnimator) {
+                ((android.animation.ValueAnimator) enterTag).cancel();
+                panelView.setTag(PANEL_ENTER_TAG, null);
+            }
             panelView.animate().translationY(dp(ctx, 80f)).setDuration(200)
                     .setInterpolator(new android.view.animation.AccelerateInterpolator())
                     .setUpdateListener(a -> { if (glass != null) glass.doTick(); })
@@ -3524,7 +3550,12 @@ public final class SoftUi {
     private static final float DEPTH_ELEVATION_DP = 14f;
     /** 上层毛玻璃面板背景的高斯模糊半径（dp）。 */
     private static final float DEPTH_GLASS_BLUR_DP = 18f;
+    /** 下层（一级）页面在动画期间的最大压暗强度（0~1）。 */
+    private static final float UNDERLAY_DIM = 0.24f;
     private static java.lang.ref.WeakReference<View> underlayRef;
+    /** 动画令牌：被手势 / 新动画打断后，挂起的 post 不再启动旧动画。 */
+    private static final java.util.WeakHashMap<View, Object> depthTokens =
+            new java.util.WeakHashMap<>();
     private static final java.util.WeakHashMap<View, android.animation.ValueAnimator> depthAnims =
             new java.util.WeakHashMap<>();
     private static final java.util.WeakHashMap<View, DepthOutline> depthOutlines =
@@ -3616,7 +3647,7 @@ public final class SoftUi {
     }
     /**
      * 登记位于上层二级页面下方的页面（如首页根视图），
-     * 作为动画期间毛玻璃背景（类似弹窗玻璃）的采样源；底层页面本身不再缩放 / 压暗。
+     * 作为动画期间毛玻璃背景（类似弹窗玻璃）的采样源；底层页面不再缩放，仅在动画期间压暗。
      * 通常在底层 Activity 的 onResume 调用（同时复位它的变换）；传 null 清除登记。
      */
     public static void setUnderlay(final View v) {
@@ -3654,6 +3685,7 @@ public final class SoftUi {
      * 按滑动进度 p 设置景深：p = 0 表示上层页面完全覆盖，p = 1 表示上层页面已滑到右侧之外。
      * 上层页面：满高水平滑动（不缩放），动画期间在内容下方叠一层采样下层页面的毛玻璃背景，
      * 随进度淡出为实心背景；圆角取屏幕物理圆角，并靠 elevation 投影在下层页面上体现景深。
+     * 下层（一级）页面：保持满屏不缩放，按进度压暗（1 - q）以体现景深，随上层滑出恢复亮度。
      */
     private static void applyDepth(final View page, final float p) {
         float q = Math.max(0f, Math.min(1f, p));
@@ -3708,9 +3740,26 @@ public final class SoftUi {
             if (gp instanceof ViewGroup) ((ViewGroup) gp).removeView(glass);
             glass.dispose();
         }
+        // 下层（一级）页面压暗：上层滑出时逐渐恢复亮度，体现景深
+        View u = underlay();
+        if (u != null && u != page && android.os.Build.VERSION.SDK_INT >= 31) {
+            float strength = 1f - q;
+            try {
+                if (strength < 0.01f) {
+                    u.setRenderEffect(null);
+                } else {
+                    android.graphics.ColorMatrix cm = new android.graphics.ColorMatrix();
+                    float dim = 1f - UNDERLAY_DIM * strength;
+                    cm.setScale(dim, dim, dim, 1f);
+                    u.setRenderEffect(android.graphics.RenderEffect.createColorFilterEffect(
+                            new android.graphics.ColorMatrixColorFilter(cm)));
+                }
+            } catch (Throwable ignored) {}
+        }
     }
     private static void cancelDepth(final View page) {
         if (page == null) return;
+        depthTokens.remove(page);
         page.animate().cancel();
         android.animation.ValueAnimator a = depthAnims.remove(page);
         if (a != null) a.cancel();
@@ -3743,9 +3792,9 @@ public final class SoftUi {
         a.start();
     }
     /**
-     * 二级页面进入动画：从右侧滑入并带景深（上层页面由 0.92 放大到 1，
-     * 下层页面同步后退再复位），与返回滑出方向对称（从哪里来回哪里去）。
-     * 配合透明窗口主题时，滑入过程中可看到上一页。
+     * 二级页面进入动画：从右侧滑入并带景深（上层页面满高滑动，动画期间叠采样下层的毛玻璃面板，
+     * 圆角取屏幕圆角 + 投影阴影，下层页面压暗），与返回滑出方向对称（从哪里来回哪里去）。
+     * 可打断：若页面正处于滑出 / 滑入中途，则从当前进度继续补完进入动画。
      */
     public static void slideIn(final View page) {
         if (page == null) return;
@@ -3753,8 +3802,19 @@ public final class SoftUi {
         page.setAlpha(1f);
         page.setScaleX(1f);
         page.setScaleY(1f);
-        applyDepth(page, 1f);
-        page.post(() -> animateDepth(page, 1f, 0f, 280, slideEaseOut(), null));
+        final int w = animWidth(page);
+        float cur = Math.max(0f, Math.min(1f, page.getTranslationX() / w));
+        if (cur <= 0.001f) cur = 1f; // 静止 / 新页面：从屏幕右侧入场
+        final float from = cur;
+        final long dur = Math.max(120L, Math.round(280f * from));
+        final Object token = new Object();
+        depthTokens.put(page, token);
+        applyDepth(page, from);
+        page.post(() -> {
+            if (depthTokens.get(page) == token) {
+                animateDepth(page, from, 0f, dur, slideEaseOut(), null);
+            }
+        });
     }
     /** 二级页面退出动画：向右滑出并带景深，动画结束后执行 end。 */
     public static void slideOut(final View page, final Runnable end) {
@@ -3769,8 +3829,8 @@ public final class SoftUi {
                 slideEaseIn(), end);
     }
     /**
-     * 默认预测返回过渡：向左边缘手势 1:1 跟手向右滑，右边缘手势按 smoothstep 缓动向右滑，
-     * 同时上层页面缩小、下层页面带视差从后方浮现；取消时平滑回位，
+     * 默认预测返回过渡：左边缘手势 1:1 跟手向右滑，右边缘手势按 smoothstep 缓动向右滑；
+     * 可打断：手势开始时从页面当前进度继续（不跳回起点），取消时平滑回位，
      * 完成时补完剩余滑出动画后再触发返回回调（不是瞬间消失）。
      */
     private static BackAnim viewBackAnim(final View v) {
@@ -3778,6 +3838,8 @@ public final class SoftUi {
             /** BackEvent.EDGE_LEFT=0，EDGE_RIGHT=1。 */
             private int edge = 0;
             private float touchX = -1f;
+            /** 手势开始时的页面进度（可打断：从当前停顿处继续）。 */
+            private float startP = 0f;
             @Override public void onBackStarted(int swipeEdge) {
                 edge = swipeEdge;
                 onBackStarted();
@@ -3794,19 +3856,20 @@ public final class SoftUi {
             @Override public void onBackStarted() {
                 cancelDepth(v);
                 v.setAlpha(1f);
-                applyDepth(v, 0f);
+                startP = Math.max(0f, Math.min(1f, v.getTranslationX() / animWidth(v)));
+                applyDepth(v, startP);
             }
             @Override public void onBackProgressed(float progress) {
                 float p = Math.max(0f, Math.min(1f, progress));
                 int w = animWidth(v);
                 float target;
                 if (edge == 0 && touchX >= 0f) {
-                    // 左边缘手势：页面 1:1 跟随手指（触摸 x 即位移）
-                    target = Math.max(0f, Math.min(w, touchX));
+                    // 左边缘手势：页面 1:1 跟随手指（位移以手势开始点为基准）
+                    target = Math.max(0f, Math.min(w, startP * w + touchX));
                 } else {
                     // 右边缘手势或触摸坐标不可用：smoothstep 缓动
                     float e = p * p * (3f - 2f * p);
-                    target = w * e;
+                    target = w * (startP + (1f - startP) * e);
                 }
                 applyDepth(v, target / w);
             }
