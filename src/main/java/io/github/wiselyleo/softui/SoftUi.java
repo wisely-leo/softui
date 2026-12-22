@@ -3519,7 +3519,7 @@ public final class SoftUi {
         return new android.view.animation.PathInterpolator(0.35f, 0f, 0.85f, 0.4f);
     }
 
-    /* ---------- 景深（depth）：下层模糊压暗 + 上层玻璃面板 ---------- */
+    /* ---------- 景深（depth）：下层下沉压暗 + 上层玻璃面板 ---------- */
     /** 上层页面滑出 / 进入时最大缩小比例。 */
     private static final float DEPTH_SCALE = 0.08f;
     /** 上层页面在进度尽头（半透明面板阶段）的最小不透明度。 */
@@ -3528,16 +3528,24 @@ public final class SoftUi {
     private static final float DEPTH_BLUR_DP = 14f;
     /** 上层面板圆角最大半径（dp）。 */
     private static final float DEPTH_CORNER_DP = 22f;
-    /** 下层页面高斯模糊最大半径（dp）。 */
-    private static final float UNDERLAY_BLUR_DP = 8f;
+    /** 上层面板投影最大高度（dp）。 */
+    private static final float DEPTH_ELEVATION_DP = 10f;
+    /** 下层页面最大缩小比例。 */
+    private static final float UNDERLAY_SCALE = 0.06f;
+    /** 下层页面最大水平视差（相对页面宽度的比例）。 */
+    private static final float UNDERLAY_PARALLAX = 0.03f;
+    /** 下层页面圆角最大半径（dp）。 */
+    private static final float UNDERLAY_CORNER_DP = 22f;
     /** 下层页面最大压暗强度（0~1）。 */
-    private static final float UNDERLAY_DIM = 0.28f;
+    private static final float UNDERLAY_DIM = 0.24f;
+    /** 下层页面背后的深色衬底（防止缩小后露出窗口白底）。 */
+    private static final int UNDERLAY_BACKDROP = 0x99000000;
     private static java.lang.ref.WeakReference<View> underlayRef;
+    private static java.lang.ref.WeakReference<View> backdropRef;
     private static final java.util.WeakHashMap<View, android.animation.ValueAnimator> depthAnims =
             new java.util.WeakHashMap<>();
     private static final java.util.WeakHashMap<View, DepthOutline> depthOutlines =
             new java.util.WeakHashMap<>();
-
     /** 圆角随进度变化的面板 outline（半径由 applyDepth 写入）。 */
     private static final class DepthOutline extends android.view.ViewOutlineProvider {
         final float[] radius = new float[1];
@@ -3549,23 +3557,54 @@ public final class SoftUi {
         }
     }
     /**
-     * 登记位于上层二级页面下方的页面（如首页根视图），用于滑入 / 滑出 / 预测返回时的景深
-     * （高斯模糊 + 压暗）。通常在底层 Activity 的 onResume 调用（同时复位它的效果与变换）；
-     * 传 null 清除登记。
+     * 登记位于上层二级页面下方的页面（如首页根视图），用于滑入 / 滑出 / 预测返回时的下沉景深
+     * （缩小 + 视差 + 圆角 + 压暗），并自动在它下方补一层深色衬底。
+     * 通常在底层 Activity 的 onResume 调用（同时复位它的效果与变换）；传 null 清除登记。
      */
     public static void setUnderlay(final View v) {
         java.lang.ref.WeakReference<View> prev = underlayRef;
         View oldView = (prev == null) ? null : prev.get();
-        if (oldView != null && oldView != v) clearDepthEffect(oldView);
+        if (oldView != null && oldView != v) resetUnderlay(oldView);
         if (v == null) {
             underlayRef = null;
             return;
         }
         underlayRef = new java.lang.ref.WeakReference<>(v);
+        resetUnderlay(v);
+        ensureBackdrop(v);
+    }
+    private static void resetUnderlay(final View v) {
         v.setScaleX(1f);
         v.setScaleY(1f);
         v.setTranslationX(0f);
         clearDepthEffect(v);
+        DepthOutline out = depthOutlines.get(v);
+        if (out != null) out.radius[0] = 0f;
+        if (v.getClipToOutline()) v.setClipToOutline(false);
+    }
+    /** 在底层页面下方插入深色衬底（居于同一父容器、索引在它之前），仅在底层缩小时露出。 */
+    private static void ensureBackdrop(final View v) {
+        android.view.ViewParent vp = v.getParent();
+        if (!(vp instanceof ViewGroup)) return;
+        ViewGroup parent = (ViewGroup) vp;
+        int vi = parent.indexOfChild(v);
+        if (vi < 0) return;
+        java.lang.ref.WeakReference<View> br = backdropRef;
+        View bd = (br == null) ? null : br.get();
+        if (bd != null && bd.getParent() == parent) {
+            if (parent.indexOfChild(bd) < vi) return;
+            parent.removeView(bd);
+            vi = parent.indexOfChild(v);
+        }
+        View backdrop = new View(v.getContext());
+        backdrop.setBackgroundColor(UNDERLAY_BACKDROP);
+        backdrop.setClickable(false);
+        backdrop.setFocusable(false);
+        ViewGroup.LayoutParams lp = v.getLayoutParams();
+        int bw = (lp != null) ? lp.width : ViewGroup.LayoutParams.MATCH_PARENT;
+        int bh = (lp != null) ? lp.height : ViewGroup.LayoutParams.MATCH_PARENT;
+        parent.addView(backdrop, vi, new ViewGroup.LayoutParams(bw, bh));
+        backdropRef = new java.lang.ref.WeakReference<>(backdrop);
     }
     private static void clearDepthEffect(final View v) {
         if (v == null || android.os.Build.VERSION.SDK_INT < 31) return;
@@ -3580,8 +3619,8 @@ public final class SoftUi {
     }
     /**
      * 按滑动进度 p 设置景深：p = 0 表示上层页面完全覆盖，p = 1 表示上层页面已滑到右侧之外。
-     * 上层页面：保持原有水平滑动，叠加高斯模糊 + 半透明 + 圆角（面板），随进度逐渐实心化；
-     * 下层页面：保持满屏不动，高斯模糊 + 压暗（景深），随上层退开逐渐恢复清晰明亮。
+     * 上层页面：保持原有水平滑动，叠加高斯模糊 + 半透明 + 圆角 + 投影（面板），随进度逐渐实心化；
+     * 下层页面：下沉（缩小 + 左移视差 + 圆角 + 压暗），不做整屏模糊。
      */
     private static void applyDepth(final View page, final float p) {
         float q = Math.max(0f, Math.min(1f, p));
@@ -3602,6 +3641,8 @@ public final class SoftUi {
             boolean clip = out.radius[0] > 0.5f;
             if (page.getClipToOutline() != clip) page.setClipToOutline(clip);
             if (clip) page.invalidateOutline();
+            float elev = dp(c, DEPTH_ELEVATION_DP) * q;
+            if (page.getElevation() != elev) page.setElevation(elev);
             if (android.os.Build.VERSION.SDK_INT >= 31) {
                 float blurPx = dp(c, DEPTH_BLUR_DP) * q;
                 try {
@@ -3612,24 +3653,36 @@ public final class SoftUi {
             }
         }
         View u = underlay();
-        if (u != null && android.os.Build.VERSION.SDK_INT >= 31) {
+        if (u != null) {
+            final android.content.Context uc = u.getContext();
             float strength = 1f - q;
-            try {
-                if (strength < 0.01f) {
-                    u.setRenderEffect(null);
-                } else {
-                    float blurPx = Math.max(1f, dp(u.getContext(), UNDERLAY_BLUR_DP) * strength);
-                    android.graphics.RenderEffect blur = android.graphics.RenderEffect.createBlurEffect(
-                            blurPx, blurPx, android.graphics.Shader.TileMode.CLAMP);
-                    android.graphics.ColorMatrix cm = new android.graphics.ColorMatrix();
-                    float dim = 1f - UNDERLAY_DIM * strength;
-                    cm.setScale(dim, dim, dim, 1f);
-                    android.graphics.RenderEffect dark =
-                            android.graphics.RenderEffect.createColorFilterEffect(
-                                    new android.graphics.ColorMatrixColorFilter(cm));
-                    u.setRenderEffect(android.graphics.RenderEffect.createChainEffect(dark, blur));
-                }
-            } catch (Throwable ignored) {}
+            float us = 1f - UNDERLAY_SCALE * strength;
+            u.setScaleX(us);
+            u.setScaleY(us);
+            u.setTranslationX(-UNDERLAY_PARALLAX * animWidth(u) * strength);
+            DepthOutline uout = depthOutlines.get(u);
+            if (uout == null) {
+                uout = new DepthOutline();
+                depthOutlines.put(u, uout);
+                u.setOutlineProvider(uout);
+            }
+            uout.radius[0] = dp(uc, UNDERLAY_CORNER_DP) * strength;
+            boolean uclip = uout.radius[0] > 0.5f;
+            if (u.getClipToOutline() != uclip) u.setClipToOutline(uclip);
+            if (uclip) u.invalidateOutline();
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                try {
+                    if (strength < 0.01f) {
+                        u.setRenderEffect(null);
+                    } else {
+                        android.graphics.ColorMatrix cm = new android.graphics.ColorMatrix();
+                        float dim = 1f - UNDERLAY_DIM * strength;
+                        cm.setScale(dim, dim, dim, 1f);
+                        u.setRenderEffect(android.graphics.RenderEffect.createColorFilterEffect(
+                                new android.graphics.ColorMatrixColorFilter(cm)));
+                    }
+                } catch (Throwable ignored) {}
+            }
         }
     }
     private static void cancelDepth(final View page) {
