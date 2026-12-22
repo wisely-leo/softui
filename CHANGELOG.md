@@ -1,4 +1,14 @@
 # Changelog
+## v1.3.18
+毛玻璃「冻结」修复 + Snackbar 毛玻璃：
+### 毛玻璃
+- 修复系统直接切换深浅色后毛玻璃「冻结」（不再随滚动刷新，只有到界面里重建 / 切换一次状态才恢复）：`GlassSync` 原来全局只挂一份滚动监听（`hooked` / `hookedTvo`），系统切换深浅色会让 demo 三个 Activity 同时 `recreate()`，后台 Activity 的 ScrollView 会把全局挂载顶掉（随后它 stop / destroy 又把挂载清掉），而前台页面已经挂过的 ScrollView 不会再重挂 → 收不到滚动回调，`relX` / `relY` 不再更新，玻璃层停在原地不随滚动刷新；现改为每个滚动容器各自挂一份监听（`WeakHashMap<View, Hook>`，随容器 detach 自动卸载），互不覆盖；`SoftUi.GlassSyncUnhook()` 改为清理已 detach 容器的监听
+### Snackbar
+- Snackbar 补上毛玻璃：外层 `FrameLayout` 负责圆角裁切 / 投影，内部按对话框面板 / 顶栏同一套做法加 `LiveGlass`（采样页面滚动内容 + 壁纸，`BLUR_RADIUS` / `GLASS_TINT` / `RADIUS`），进退场动画期间同步 `doTick()`；页面里找不到可采样的 ScrollView 时退回主题 `DIALOG_FILL` 纯色背景
+### 演示 App
+- 版本号更新为 1.3.18（versionCode 19），首页版本显示与设置页「更新日志」同步
+### 构建 / 验证
+- 库与 demo 的 Android Lint 均 0 项；单元测试 47 项全过
 ## v1.3.17
 对齐原仓库（ColorOS_Blur_Enhance v47.2）的主题 / 状态切换实现：
 ### 状态切换

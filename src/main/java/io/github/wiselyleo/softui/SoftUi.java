@@ -2003,14 +2003,47 @@ public final class SoftUi {
                 try { fhost.removeView(old); } catch (Throwable ignored) {}
             }
             final Context ctx = fhost.getContext();
+            // 外层容器画背景 / 毛玻璃 / 圆角裁切 / 投影（同对话框面板）；内层 LinearLayout 只放内容
+            final android.widget.FrameLayout wrap = new android.widget.FrameLayout(ctx);
+            wrap.setTag("softui:snackbar");
+            wrap.setClickable(true);
+            wrap.setElevation(dp(ctx, 6f));
+            wrap.setClipToOutline(true);
+            wrap.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override public void getOutline(View v, android.graphics.Outline o) {
+                    int w = v.getWidth(), h = v.getHeight();
+                    if (w <= 0 || h <= 0) { o.setEmpty(); return; }
+                    o.setRoundRect(0, 0, w, h, Math.max(0f, dp(v.getContext(), RADIUS)));
+                }
+            });
             final LinearLayout bar = hRow(ctx);
-            bar.setTag("softui:snackbar");
-            // 与 Card / 按钮 / 对话框同一套样式：主题填充 + RADIUS 圆角 + 主题文字色 + 强调色动作
-            bar.setBackground(roundRect(DIALOG_FILL, RADIUS, ctx));
-            bar.setElevation(dp(ctx, 6f));
             int ph = dp(ctx, PAD), pv = dp(ctx, 12f);
             bar.setPadding(ph, pv, ph, pv);
             bar.setClickable(true);
+            // 与对话框面板 / 顶栏同一套毛玻璃：LiveGlass 采样页面滚动内容 + 壁纸；
+            // 找不到可采样的滚动容器时退回主题 DIALOG_FILL 纯色背景
+            final LiveGlass[] glassRef = new LiveGlass[1];
+            final android.widget.ScrollView sample = scrollerOf(fhost);
+            if (sample != null) {
+                wrap.post(() -> {
+                    try {
+                        if (wrap.getParent() == null) return;
+                        LiveGlass g = new LiveGlass(ctx, sample, BLUR_RADIUS, GLASS_TINT, RADIUS);
+                        g.setClickable(false);
+                        glassRef[0] = g;
+                        wrap.addView(g, 0, new android.widget.FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT));
+                        g.start();
+                        g.doTick();
+                    } catch (Throwable t2) {
+                        reportError("SoftUi", "snackbar glass failed", t2);
+                        wrap.setBackground(roundRect(DIALOG_FILL, RADIUS, ctx));
+                    }
+                });
+            } else {
+                wrap.setBackground(roundRect(DIALOG_FILL, RADIUS, ctx));
+            }
             TextView msg = text(ctx, message, BODY_SIZE, TEXT_PRIMARY);
             msg.setMaxLines(3);
             msg.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -2018,10 +2051,14 @@ public final class SoftUi {
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             final Runnable dismiss = () -> {
                 try {
-                    if (bar.getParent() == null) return;
-                    bar.animate().alpha(0f).translationY(dp(ctx, 12f)).setDuration(160)
+                    if (wrap.getParent() == null) return;
+                    wrap.animate().alpha(0f).translationY(dp(ctx, 12f)).setDuration(160)
+                            .setUpdateListener(a -> {
+                                LiveGlass g = glassRef[0];
+                                if (g != null) g.doTick();
+                            })
                             .withEndAction(() -> {
-                                try { fhost.removeView(bar); } catch (Throwable ignored) {}
+                                try { fhost.removeView(wrap); } catch (Throwable ignored) {}
                             }).start();
                 } catch (Throwable ignored) {}
             };
@@ -2051,6 +2088,10 @@ public final class SoftUi {
                 bar.addView(btn, blp);
             }
             bar.setOnClickListener(x -> dismiss.run());
+            wrap.addView(bar, new android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            wrap.setOnClickListener(x -> dismiss.run());
             android.widget.FrameLayout.LayoutParams lp =
                     new android.widget.FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -2059,11 +2100,15 @@ public final class SoftUi {
             lp.leftMargin = dp(ctx, SIDE);
             lp.rightMargin = dp(ctx, SIDE);
             lp.bottomMargin = navBarH(ctx) + dp(ctx, 16f);
-            fhost.addView(bar, lp);
-            bar.setAlpha(0f);
-            bar.setTranslationY(dp(ctx, 16f));
-            bar.animate().alpha(1f).translationY(0f).setDuration(180).start();
-            bar.postDelayed(dismiss, 2600L);
+            fhost.addView(wrap, lp);
+            wrap.setAlpha(0f);
+            wrap.setTranslationY(dp(ctx, 16f));
+            wrap.animate().alpha(1f).translationY(0f).setDuration(180)
+                    .setUpdateListener(a -> {
+                        LiveGlass g = glassRef[0];
+                        if (g != null) g.doTick();
+                    }).start();
+            wrap.postDelayed(dismiss, 2600L);
         } catch (Throwable t) {
             reportError("SoftUi", "snackbar failed", t);
         }

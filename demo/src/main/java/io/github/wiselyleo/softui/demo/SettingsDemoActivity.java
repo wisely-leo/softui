@@ -278,7 +278,10 @@ public class SettingsDemoActivity extends BackActivity {
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "v1.3.17\n"
+    private static final String CHANGELOG = "v1.3.18\n"
+            + "· 修复系统切换深浅色后毛玻璃「冻结」：滚动监听改为每个滚动容器各自挂一份"
+            + "· Snackbar 补上毛玻璃（LiveGlass 采样页面内容 + 壁纸，同对话框面板）"
+            + "v1.3.17\n"
             + "· 对齐原仓库的主题/状态切换：系统深浅色切换统一 recreate + 淡入"
             + "· 设置页滚动位置跨重建保留（static sScrollY）；首页 / 组件示例重建也淡入、不重放滑入"
             + "v1.3.16\n"
