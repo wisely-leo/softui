@@ -39,6 +39,10 @@ public class SettingsDemoActivity extends BackActivity {
 
     private static final int REQ_PICK_BG = 1001;
     private static final String REPO = "wisely-leo/softui";
+    /** 系统深浅色切换后 recreate：重建的页面淡入（同原仓库 sFadeOnCreate）。 */
+    private static boolean sFadeOnCreate = false;
+    /** 重建后要恢复的滚动位置（同原仓库 sScrollY：跨 recreate 保留）。 */
+    private static int sScrollY = 0;
 
     private SettingsStore store;
     private SettingsPage page;
@@ -56,18 +60,22 @@ public class SettingsDemoActivity extends BackActivity {
         super.onCreate(savedInstanceState);
         // 1) 持久化：使用应用私有 SharedPreferences（同名 key 自动记忆；无参构造为内存实现）
         store = new SettingsStore(this, DemoPrefs.SETTINGS_FILE);
+        // 主题切换触发的 recreate 不重放滑入动画（同原仓库）
+        firstCreate = savedInstanceState == null;
         buildUi();
     }
 
     @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        // 系统深色模式切换：清单声明 configChanges="uiMode"，不重建 Activity，
-        // 就地按 store 的主题模式重新应用主题；明暗真的变了才重建页面（保留滚动 + 交叉淡入）
+        // 系统深色模式切换：清单声明 configChanges="uiMode"，由本方法按 store 的主题模式重新应用主题；
+        // 明暗真的变了就 recreate()，滚动位置记到 static，新页面淡入（同原仓库做法）
         int mode = store == null ? SettingsStore.THEME_SYSTEM : store.getThemeMode();
         boolean targetDark = SoftUi.resolveDark(this, mode);
         SoftUi.initTheme(this, mode);
         if (targetDark != builtDark) {
-            rebuild();
+            sScrollY = SoftUi.scrollY(rootView);
+            sFadeOnCreate = true;
+            recreate();
         } else {
             SoftUi.edgeToEdge(this);
         }
@@ -138,10 +146,22 @@ public class SettingsDemoActivity extends BackActivity {
         if (firstCreate) {
             firstCreate = false;
             SoftUi.slideIn(rootView);   // 从右侧平滑滑入
-        } else if (restoreScrollY > 0) {
-            final int y = restoreScrollY;
+            sScrollY = 0;               // 全新打开：不恢复上次退出时的滚动位置
+        } else {
+            int y = restoreScrollY > 0 ? restoreScrollY : sScrollY;
             restoreScrollY = -1;
-            rootView.post(() -> SoftUi.scrollToY(rootView, y));
+            sScrollY = 0;
+            if (y > 0) {
+                final int target = y;
+                rootView.post(() -> SoftUi.scrollToY(rootView, target));
+            }
+            if (sFadeOnCreate) {        // 主题切换 recreate 后淡入（420ms Decelerate，同原仓库）
+                sFadeOnCreate = false;
+                rootView.setAlpha(0f);
+                rootView.animate().alpha(1f).setDuration(420)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                        .start();
+            }
         }
         if (fadeSnapshot != null) {
             crossFade(fadeSnapshot);
@@ -258,7 +278,10 @@ public class SettingsDemoActivity extends BackActivity {
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "v1.3.16\n"
+    private static final String CHANGELOG = "v1.3.17\n"
+            + "· 对齐原仓库的主题/状态切换：系统深浅色切换统一 recreate + 淡入"
+            + "· 设置页滚动位置跨重建保留（static sScrollY）；首页 / 组件示例重建也淡入、不重放滑入"
+            + "v1.3.16\n"
             + "· Snackbar 改为 SoftUi 组件样式（主题配色 / RADIUS 圆角 / 强调色动作）\n"
             + "· 修复系统切换深色后毛玻璃失效（壁纸锚点未布局时退回屏幕尺寸）\n"
             + "v1.3.15\n"

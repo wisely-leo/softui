@@ -17,6 +17,8 @@ import io.github.wiselyleo.softui.BackdropView;
  */
 public class MainActivity extends BackActivity {
     private static final int REQ_PICK_WALLPAPER = 42;
+    /** 主题切换 / 换壁纸等 recreate：重建的页面淡入（同原仓库 sFadeOnCreate）。 */
+    private static boolean sFadeOnCreate = false;
     private View page;
     private Bitmap wall;
     /** 当前页面构建时的主题明暗（用于主题变化后判断是否重建）。 */
@@ -54,16 +56,24 @@ public class MainActivity extends BackActivity {
         root.addView(SoftUi.card(this,
                 SoftUi.infoBlock(this, "SoftUi",
                         "零依赖 Android UI 组件库；本 Demo 演示全部公开组件"),
-                SoftUi.info(this, "版本", "v1.3.16")));
+                SoftUi.info(this, "版本", "v1.3.17")));
         // 全部控件毛玻璃：复用既有 StaticGlass / Card.enableGlass 给所有控件套高斯模糊背景
         DemoPrefs.applyGlass(this, root);
         setContentView(page);
+        if (sFadeOnCreate) {            // 主题切换 / 换壁纸等 recreate 后淡入（420ms Decelerate）
+            sFadeOnCreate = false;
+            page.setAlpha(0f);
+            page.animate().alpha(1f).setDuration(420)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                    .start();
+        }
     }
     @Override
     protected void onResume() {
         super.onResume();
         // 设置页里改过「主题模式」/ 系统深色模式切换后回到首页：主题不一致就重建页面
         if (SoftUi.resolveDark(this, DemoPrefs.themeMode(this)) != builtDark) {
+            sFadeOnCreate = true;
             recreate();
             return;
         }
@@ -79,6 +89,7 @@ public class MainActivity extends BackActivity {
         boolean targetDark = SoftUi.resolveDark(this, mode);
         SoftUi.initTheme(this, mode);
         if (targetDark != builtDark) {
+            sFadeOnCreate = true;
             recreate();
         } else {
             SoftUi.edgeToEdge(this);
@@ -100,6 +111,7 @@ public class MainActivity extends BackActivity {
     private void toggleGlass(boolean on) {
         DemoPrefs.setGlassControls(this, on);
         SoftUi.toast(this, on ? "已开启全部控件毛玻璃" : "已关闭全部控件毛玻璃");
+        sFadeOnCreate = true;
         recreate();
     }
     private void chooseWallpaper() {
@@ -123,6 +135,7 @@ public class MainActivity extends BackActivity {
                 || data == null || data.getData() == null) return;
         if (!Wallpapers.importUri(this, data.getData())) return;
         SoftUi.toast(this, "壁纸已更换");
+        sFadeOnCreate = true;
         recreate();
     }
     private void resetWallpaper() {
@@ -132,6 +145,7 @@ public class MainActivity extends BackActivity {
         }
         Wallpapers.clear(this);
         SoftUi.toast(this, "已恢复默认壁纸");
+        sFadeOnCreate = true;
         recreate();
     }
     private void openComponents() {

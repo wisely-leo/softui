@@ -1,4 +1,15 @@
 # Changelog
+## v1.3.17
+对齐原仓库（ColorOS_Blur_Enhance v47.2）的主题 / 状态切换实现：
+### 状态切换
+- 系统深浅色切换：设置业务逻辑示例（`SettingsDemoActivity`）由「就地重建」改为与原仓库一致的 `recreate()` + 420ms 淡入（`sFadeOnCreate`）；滚动位置通过 static `sScrollY` 跨重建保留（与原仓库 `sFadeOnCreate` / `sTab` / `sScrollY` 的做法一致）
+- 首页 / 组件示例：主题变化触发 `recreate()` 后同样 420ms 淡入（之前是硬切）；组件示例重建时不重放滑入动画，仅首次进入 `slideIn`
+- 首页切换「全部控件毛玻璃」/ 换壁纸 / 恢复默认壁纸等 `recreate()` 也走淡入（同原仓库换背景图 `sFadeOnCreate = true; recreate()`）
+- 应用内切换「主题模式」仍是原仓库的「旧页快照 + 交叉淡入 + 恢复滚动」做法（就地 `rebuild()`，不重建 Activity）
+### 演示 App
+- 版本号更新为 1.3.17（versionCode 18），首页版本显示与设置页「更新日志」同步
+### 构建 / 验证
+- 库与 demo 的 Android Lint 均 0 项；单元测试 47 项全过
 ## v1.3.16
 Snackbar 样式统一 + 暗色模式毛玻璃修复：
 ### Snackbar
