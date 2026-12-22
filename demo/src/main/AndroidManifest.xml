@@ -31,5 +31,10 @@
             android:configChanges="uiMode"
             android:exported="false"
             android:theme="@style/SecondaryTheme" />
+        <activity
+            android:name=".ApiListActivity"
+            android:configChanges="uiMode"
+            android:exported="false"
+            android:theme="@style/SecondaryTheme" />
     </application>
 </manifest>

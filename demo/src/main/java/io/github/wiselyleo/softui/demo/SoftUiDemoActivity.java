@@ -37,6 +37,10 @@ public class SoftUiDemoActivity extends BackActivity {
     private int restoreScrollY = -1;
     /** 返回栈句柄：重建页面时先注销旧页面，避免返回动画指向已废弃的页面。 */
     private SoftUi.BackHandle backHandle;
+    /** 是否启用演示用的彩色背景（让各组件的毛玻璃效果更明显）。 */
+    private boolean colorfulBg;
+    /** 彩色背景缓存（半屏分辨率渐变位图）。 */
+    private Bitmap colorfulBgCache;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -46,15 +50,33 @@ public class SoftUiDemoActivity extends BackActivity {
         SoftUi.edgeToEdge(this);
         buildPage(savedInstanceState == null);
     }
-    /** 按当前主题 / 壁纸 / 控件毛玻璃开关构建组件示例（就地重建时复用它）。 */
+    /** 按当前主题 / 控件毛玻璃开关构建组件示例（就地重建时复用它）。 */
     private void buildPage(boolean animateSlideIn) {
-        // 页面壳：毛玻璃顶栏 + 返回按钮（壁纸作为毛玻璃背景底图）
-        android.graphics.Bitmap wall = Wallpapers.current(this);
-        page = (wall != null)
-                ? SoftUi.scrollingScreen(this, "组件示例", wall, this::close)
+        // 页面壳：毛玻璃顶栏 + 返回按钮（二级页面不使用壁纸；彩色背景是演示开关，开启时才带底图）
+        Bitmap bg = colorfulBg ? colorfulBg() : null;
+        page = (bg != null)
+                ? SoftUi.scrollingScreen(this, "组件示例", bg, this::close)
                 : SoftUi.scrollingScreen(this, "组件示例", this::close);
         LinearLayout root = SoftUi.contentOf(page);
         if (root == null) return;
+
+        // 0) 外观演示：暗色切换 + 彩色背景（彩色背景让毛玻璃效果更明显）
+        root.addView(SoftUi.group(this, "外观演示"));
+        root.addView(SoftUi.card(this,
+                SoftUi.toggle(this, "暗色模式（全局生效）", SoftUi.DARK, v -> {
+                    new io.github.wiselyleo.softui.settings.SettingsStore(
+                            this, DemoPrefs.SETTINGS_FILE)
+                            .setThemeMode(v ? io.github.wiselyleo.softui.settings.SettingsStore.THEME_DARK
+                                            : io.github.wiselyleo.softui.settings.SettingsStore.THEME_LIGHT);
+                    postRebuild();
+                }),
+                SoftUi.toggle(this, "彩色背景（展示组件毛玻璃效果）", colorfulBg, v -> {
+                    colorfulBg = v;
+                    postRebuild();
+                }),
+                SoftUi.statusText(this, colorfulBg
+                        ? "彩色背景已开启：页面改用彩色渐变底图，本页控件自动套毛玻璃（不受首页开关限制）"
+                        : "彩色背景关闭：页面使用主题底色；开启后可看清各组件的模糊 / 着色毛玻璃效果")));
 
         // 1) 基础组件
         root.addView(SoftUi.group(this, "基础组件"));
@@ -64,7 +86,10 @@ public class SoftUiDemoActivity extends BackActivity {
                 SoftUi.slider(this, "强度", 0.5f, 0f, 1f, "", v -> {}),
                 SoftUi.segmentRow(this, "模式",
                         new String[]{"省电", "均衡", "性能"}, 1, i -> {}),
-                SoftUi.colorSlider(this, "颜色", 0.5f, (color, hue) -> {})));
+                SoftUi.colorSlider(this, "颜色", 0.5f, (color, hue) -> {}),
+                new Row(this, "自绘返回按钮（backButton）",
+                        SoftUi.backButton(this, () -> SoftUi.toast(this, "点击了返回按钮")),
+                        false)));
 
         // 1.1) 开关带依赖项（折叠动画）
         root.addView(SoftUi.group(this, "依赖与折叠"));
@@ -101,6 +126,15 @@ public class SoftUiDemoActivity extends BackActivity {
         Drawable starWhite = tintedIcon(R.drawable.ic_star, 0xFFFFFFFF);
         addGap(buttons, SoftUi.button(this, "带图标的主按钮", starWhite,
                 SoftUi.BUTTON_PRIMARY, () -> SoftUi.toast(this, "带图标按钮")));
+        addGap(buttons, SoftUi.button(this, "危险操作按钮", SoftUi.BUTTON_DESTRUCTIVE,
+                () -> SoftUi.toast(this, "点击了危险操作按钮")));
+        TextView setIconBtn = SoftUi.button(this, "setIcon 加图标",
+                SoftUi.BUTTON_SECONDARY, () -> SoftUi.toast(this, "点击了 setIcon 按钮"));
+        SoftUi.setIcon(setIconBtn, tintedIcon(R.drawable.ic_star, SoftUi.ACCENT), 18);
+        addGap(buttons, setIconBtn);
+        TextView disabledBtn = SoftUi.button(this, "禁用按钮", SoftUi.BUTTON_PRIMARY, () -> {});
+        disabledBtn.setEnabled(false);
+        addGap(buttons, disabledBtn);
         root.addView(buttons);
 
         // 3.1) 信息展示
@@ -109,6 +143,9 @@ public class SoftUiDemoActivity extends BackActivity {
                 SoftUi.info(this, "版本", "v1.3.25"),
                 SoftUi.infoSub(this, "带副标题的行", "标题 + 副标题 + 右侧内容",
                         SoftUi.badge(this, "新", 0xFF34C759)),
+                new Row(this, "带副标题的行（Row.subtitle）",
+                        SoftUi.badge(this, "3"), false)
+                        .subtitle("副标题：SUB_SIZE + TEXT_SECONDARY + 2dp 上间距"),
                 SoftUi.infoBlock(this, "信息块", "标题 + 说明文字"),
                 SoftUi.infoBlock(this, "可点击的信息块", "点击会触发回调",
                         () -> SoftUi.toast(this, "点击了信息块")),
@@ -128,6 +165,39 @@ public class SoftUiDemoActivity extends BackActivity {
         root.addView(SoftUi.group(this, "分组带操作",
                 SoftUi.button(this, "清除", SoftUi.BUTTON_PLAIN,
                         () -> SoftUi.toast(this, "点击了分组操作"))));
+
+        // 3.3) 控件状态：findXxx / setRowXxx / setToggleChecked 等公开 API
+        root.addView(SoftUi.group(this, "控件状态（find / set API）"));
+        final View stateToggle = SoftUi.toggle(this, "动态开关", true, v -> {});
+        final View stateSlider = SoftUi.slider(this, "动态滑块", 0.3f, 0f, 1f, "", v -> {});
+        final View stateSegment = SoftUi.segmentRow(this, "动态分段",
+                new String[]{"一", "二", "三"}, 0, i -> {});
+        final Row stateTitle = new Row(this, "动态标题", null, false);
+        root.addView(SoftUi.card(this, stateToggle, stateSlider, stateSegment, stateTitle));
+        LinearLayout stateOps = new LinearLayout(this);
+        stateOps.setOrientation(LinearLayout.VERTICAL);
+        final boolean[] stateOn = {true};
+        addGap(stateOps, SoftUi.button(this, "setToggleChecked 切换开关",
+                SoftUi.BUTTON_SECONDARY, () -> {
+                    stateOn[0] = !stateOn[0];
+                    SoftUi.setToggleChecked(stateToggle, stateOn[0]);
+                }));
+        addGap(stateOps, SoftUi.button(this, "setRowValue 滑块设为 80%",
+                SoftUi.BUTTON_SECONDARY, () -> SoftUi.setRowValue(stateSlider, 0.8f)));
+        addGap(stateOps, SoftUi.button(this, "setSegmentSelected 选中第 3 项",
+                SoftUi.BUTTON_SECONDARY, () -> SoftUi.setSegmentSelected(stateSegment, 2)));
+        addGap(stateOps, SoftUi.button(this, "setRowTitle 修改行标题",
+                SoftUi.BUTTON_SECONDARY, () -> SoftUi.setRowTitle(stateTitle, "标题已更新")));
+        final boolean[] rowOn = {true};
+        addGap(stateOps, SoftUi.button(this, "setRowEnabled 禁用 / 启用行",
+                SoftUi.BUTTON_SECONDARY, () -> {
+                    rowOn[0] = !rowOn[0];
+                    SoftUi.setRowEnabled(stateTitle, rowOn[0]);
+                }));
+        addGap(stateOps, SoftUi.button(this, "measureContentHeight 测量高度",
+                SoftUi.BUTTON_PLAIN, () -> SoftUi.toast(this,
+                        "动态标题行高度：" + SoftUi.measureContentHeight(stateTitle) + "px")));
+        root.addView(stateOps);
 
         // 4) 进度
         root.addView(SoftUi.group(this, "进度"));
@@ -180,10 +250,36 @@ public class SoftUiDemoActivity extends BackActivity {
                 SoftUi.link(this, "信息对话框", () ->
                         SoftUi.infoDialog(page, "信息",
                                 "这是一个信息对话框，点击空白处或「好」关闭。", "好")),
+                SoftUi.link(this, "信息对话框（副标题 + 主操作）", () ->
+                        SoftUi.infoDialog(page, "信息", "副标题：v1.3.25 新增",
+                                "带副标题与可选主操作按钮的信息对话框。",
+                                "关闭", "确定", () -> SoftUi.toast(this, "点击了主操作"))),
+                SoftUi.link(this, "信息对话框（自定义内容）", () -> {
+                    LinearLayout box = new LinearLayout(this);
+                    box.setOrientation(LinearLayout.VERTICAL);
+                    box.addView(SoftUi.statusText(this, "自定义内容：任意 View 放进官方滚动区"));
+                    LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+                    plp.topMargin = SoftUi.dp(this, 10f);
+                    box.addView(SoftUi.progress(this, 0.7f), plp);
+                    SoftUi.infoDialog(page, "自定义内容", "副标题", box,
+                            "关闭", "好的", () -> {});
+                }),
+                SoftUi.link(this, "信息对话框（危险操作）", () ->
+                        SoftUi.infoDialog(page, "危险操作", "删除后不可恢复",
+                                SoftUi.statusText(this, "确认删除该条目？"),
+                                "取消", "删除", SoftUi.DESTRUCTIVE,
+                                () -> SoftUi.toast(this, "已删除"))),
                 SoftUi.link(this, "确认对话框", () ->
                         SoftUi.confirm(page, "确认操作", "确定要执行此操作吗？",
                                 "确定", "取消",
                                 () -> SoftUi.toast(this, "已确认"))),
+                SoftUi.link(this, "确认对话框（含取消回调）", () ->
+                        SoftUi.confirm(page, "确认操作", "确定要执行此操作吗？",
+                                "确定", "取消",
+                                () -> SoftUi.toast(this, "已确认"),
+                                () -> SoftUi.toast(this, "已取消"))),
                 SoftUi.link(this, "颜色选择器", () ->
                         SoftUi.colorPickerDialog(page, "选择颜色", 0xFF3B82F6,
                                 (rgb, valid) -> SoftUi.toast(this,
@@ -226,7 +322,10 @@ public class SoftUiDemoActivity extends BackActivity {
 
         // 全部控件毛玻璃（来自首页开关）：复用既有 StaticGlass / Card.enableGlass
         DemoPrefs.applyGlass(this, root);
+        // 彩色背景开启时本页强制套毛玻璃（与首页开关无关，方便直接看到各组件的毛玻璃效果）
+        if (colorfulBg) SoftUi.glassAll(root);
         setContentView(page);
+        if (colorfulBg) page.post(SoftUi::refreshGlass);
         if (backHandle != null) backHandle.unregister();
         // 系统返回 / 预测返回手势与返回按钮同一行为（Android 14+ 跟手水平滑动）
         backHandle = SoftUi.bindBack(page, this::finish);
@@ -244,6 +343,14 @@ public class SoftUiDemoActivity extends BackActivity {
                 fadeSnapshot = null;
             }
         }
+    }
+    /**
+     * 下一帧再重建页面。开关回调是在 Switch.onTouchEvent 里同步触发的：此时直接 rebuild
+     * （setContentView）会在 ViewGroup 派发触摸事件途中拆掉整棵 View 树 → 崩溃；post 到下一帧即可。
+     */
+    private void postRebuild() {
+        if (page != null) page.post(this::rebuild);
+        else rebuild();
     }
     /** 就地重建页面：先截旧页面截图，重建后盖在新页面上淡出（380ms），不销毁窗口、不闪烁。 */
     private void rebuild() {
@@ -312,6 +419,35 @@ public class SoftUiDemoActivity extends BackActivity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = SoftUi.dp(this, 8f);
         parent.addView(button, lp);
+    }
+
+    /**
+     * 演示用的彩色渐变背景（仅本页「彩色背景」开关开启时使用，与首页壁纸无关）：
+     * 高饱和多段渐变 + 三个光斑，让控件的毛玻璃模糊 / 着色效果一眼可见。
+     */
+    private Bitmap colorfulBg() {
+        if (colorfulBgCache != null && !colorfulBgCache.isRecycled()) return colorfulBgCache;
+        int w = Math.max(1, getResources().getDisplayMetrics().widthPixels / 2);
+        int h = Math.max(1, getResources().getDisplayMetrics().heightPixels / 2);
+        try {
+            Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas cv = new Canvas(bmp);
+            android.graphics.Paint p = new android.graphics.Paint(
+                    android.graphics.Paint.ANTI_ALIAS_FLAG);
+            p.setShader(new android.graphics.LinearGradient(0, 0, w, h,
+                    new int[]{0xFF00C6FF, 0xFF7B2FF7, 0xFFFF3CAC, 0xFFFFB86C, 0xFF00E676},
+                    null, android.graphics.Shader.TileMode.CLAMP));
+            cv.drawRect(0, 0, w, h, p);
+            p.setShader(null);
+            p.setColor(0x55FFFFFF);
+            cv.drawCircle(w * 0.2f, h * 0.15f, w * 0.35f, p);
+            p.setColor(0x44FFEB3B);
+            cv.drawCircle(w * 0.85f, h * 0.35f, w * 0.4f, p);
+            p.setColor(0x4400E5FF);
+            cv.drawCircle(w * 0.4f, h * 0.8f, w * 0.45f, p);
+            colorfulBgCache = bmp;
+        } catch (Throwable ignored) {}
+        return colorfulBgCache;
     }
 
     /** 取图标并着色（不同用途用不同颜色时各自 mutate 一份）。 */

@@ -4,7 +4,6 @@
  */
 package io.github.wiselyleo.softui.demo;
 
-import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.os.Bundle;
@@ -16,8 +15,6 @@ import android.widget.LinearLayout;
 
 import io.github.wiselyleo.softui.SoftUi;
 import io.github.wiselyleo.softui.BackActivity;
-import io.github.wiselyleo.softui.BackdropView;
-import io.github.wiselyleo.softui.Card;
 import io.github.wiselyleo.softui.settings.SettingItem;
 import io.github.wiselyleo.softui.settings.SettingsPage;
 import io.github.wiselyleo.softui.settings.SettingsStore;
@@ -29,15 +26,13 @@ import io.github.wiselyleo.softui.settings.UpdateChecker;
  * <p>设置业务逻辑沿用原 ColorOS_Blur_Enhance 设置页的可用部分：</p>
  * <ul>
  *   <li>主题模式（跟随系统 / 浅色 / 深色）落盘到 {@link SettingsStore}，切换时快照交叉淡入并恢复滚动</li>
- *   <li>背景图：系统文档选择器选图（15MB 上限、持久读权限）存到应用私有目录，
- *       选好后卡片按原仓库做法调用 {@code Card.enableGlass(HEADER_BLUR, GLASS_TINT)} 套既有毛玻璃</li>
  *   <li>检查更新：GitHub Releases latest + 版本号比较（{@link UpdateChecker}）</li>
  *   <li>更新日志 / 关于对话框、恢复全部默认值</li>
  * </ul>
+ * <p>壁纸只在一级界面（首页）生效：本二级页面不注入壁纸底图，也不按壁纸切换卡片毛玻璃。</p>
  */
 public class SettingsDemoActivity extends BackActivity {
 
-    private static final int REQ_PICK_BG = 1001;
     private static final String REPO = "wisely-leo/softui";
     private SettingsStore store;
     private SettingsPage page;
@@ -105,11 +100,7 @@ public class SettingsDemoActivity extends BackActivity {
                 .add(SettingItem.text("name", "自定义名称", "", "输入名称").group("高级"))
                 .add(SettingItem.segment(SettingsStore.KEY_THEME_MODE, "主题模式",
                         SettingsStore.THEME_SYSTEM, "跟随系统", "浅色", "深色").group("外观"))
-                .add(SettingItem.action("pick_bg", "选择背景图", this::pickBgImage).group("外观"));
-        if (Wallpapers.has(this)) {
-            b.add(SettingItem.action("clear_bg", "清除背景图", this::clearBgImage).group("外观"));
-        }
-        b.add(SettingItem.action("check_update", "检查更新", this::checkUpdate).group("更新"))
+                .add(SettingItem.action("check_update", "检查更新", this::checkUpdate).group("更新"))
                 .add(SettingItem.action("changelog", "更新日志", this::showChangelog).group("关于"))
                 .add(SettingItem.action("about", "关于 SoftUi", this::showAbout).group("关于"))
                 .add(SettingItem.action("reset", "恢复全部默认值", this::resetAll).group("操作"))
@@ -124,20 +115,8 @@ public class SettingsDemoActivity extends BackActivity {
         page = b.buildPage();
         rootView = page.root();
 
-        // 4) 背景图：壁纸作为毛玻璃采样底图（未选壁纸时为内置渐变默认壁纸）
-        if (rootView instanceof ViewGroup) {
-            Bitmap wall = Wallpapers.current(this);
-            if (wall != null) {
-                BackdropView backdrop = new BackdropView(this);
-                backdrop.setBitmap(wall);
-                ((ViewGroup) rootView).addView(backdrop, 0,
-                        new FrameLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT));
-            }
-        }
-
-        // 5) 控件毛玻璃：首页开关走 glassAll，自选背景图时卡片按原仓库做法 enableGlass
+        // 4) 壁纸只在一级界面（首页）生效：二级页面不注入壁纸底图
+        // 5) 控件毛玻璃：首页「全部控件毛玻璃」开关走 glassAll
         applyGlass();
 
         setContentView(rootView);
@@ -159,22 +138,12 @@ public class SettingsDemoActivity extends BackActivity {
         }
     }
 
-    /** 毛玻璃：首页「全部控件毛玻璃」开关 → 复用 SoftUi.glassAll；有自选背景图时卡片 → 复用 Card.enableGlass。 */
+    /** 毛玻璃：首页「全部控件毛玻璃」开关 → 复用 SoftUi.glassAll（二级页面不采样壁纸）。 */
     private void applyGlass() {
         if (rootView == null) return;
         LinearLayout content = SoftUi.contentOf(rootView);
         if (content == null) return;
         DemoPrefs.applyGlass(this, content);
-        if (Wallpapers.has(this)) {
-            // 原仓库 SettingsActivity 的做法：选中背景图后给所有卡片开启既有毛玻璃
-            for (int i = 0; i < content.getChildCount(); i++) {
-                View ch = content.getChildAt(i);
-                if (ch instanceof Card) {
-                    ((Card) ch).enableGlass(SoftUi.HEADER_BLUR, SoftUi.GLASS_TINT);
-                }
-            }
-            rootView.post(SoftUi::refreshGlass);
-        }
     }
 
     /** 主题模式变化：目标明暗没有实际变化就跳过重建（同原仓库）。 */
@@ -222,33 +191,6 @@ public class SettingsDemoActivity extends BackActivity {
         }
     }
 
-    // ---- 背景图：沿用原仓库（系统文档选择器 + 15MB 上限 + 持久读权限 + 应用私有目录） ----
-
-    private void pickBgImage() {
-        try {
-            startActivityForResult(Wallpapers.pickIntent(), REQ_PICK_BG);
-        } catch (Throwable t) {
-            SoftUi.toast(this, "没有可用的相册应用");
-        }
-    }
-
-    private void clearBgImage() {
-        Wallpapers.clear(this);
-        SoftUi.toast(this, "已清除背景图");
-        rebuild();
-    }
-
-    @Override
-    @android.annotation.SuppressLint("ThreadConstraint")
-    protected void onActivityResult(int req, int res, Intent data) {
-        super.onActivityResult(req, res, data);
-        if (req != REQ_PICK_BG || res != RESULT_OK
-                || data == null || data.getData() == null) return;
-        if (!Wallpapers.importUri(this, data.getData())) return;
-        SoftUi.toast(this, "背景图已更换");
-        rebuild();
-    }
-
     // ---- 检查更新 / 更新日志 / 关于 ----
 
     private void checkUpdate() {
@@ -269,6 +211,7 @@ public class SettingsDemoActivity extends BackActivity {
     }
 
     private static final String CHANGELOG = "v1.3.25\n"
+            + "· 演示 App：默认无壁纸（主题底色），原内置渐变壁纸改为「更换壁纸」可选项；壁纸只在一级首页生效，二级页面不采样壁纸；组件示例补齐全部控件；新增 API 一览页（接口名 / 中文对照）\n"
             + "· 面板句柄 / 面板栈与系统返回键统一处理：面板打开时返回只关面板、页面不再跟手位移；面板挂在 decorView 上不新建 Dialog 窗口\n"
             + "· infoDialog 支持副标题、可选主操作按钮、自定义内容与组件标记；新增危险操作按钮样式 / 颜色，text() 与 roundRect() 公开\n"
             + "· Backdrop.mapping(View)：本窗口无壁纸锚点时不采样全局壁纸，首页壁纸不再串到二级页顶栏 / 弹窗毛玻璃\n"

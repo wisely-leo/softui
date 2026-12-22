@@ -15,6 +15,7 @@ import android.widget.LinearLayout;
 import io.github.wiselyleo.softui.SoftUi;
 import io.github.wiselyleo.softui.BackActivity;
 import io.github.wiselyleo.softui.BackdropView;
+import io.github.wiselyleo.softui.Card;
 /**
  * 演示 App 首页：入口列表（组件示例 / 设置页业务层示例）与更换壁纸。
  */
@@ -54,23 +55,27 @@ public class MainActivity extends BackActivity {
                         this::openComponents),
                 SoftUi.actionArrowBlock(this, "设置页业务层示例",
                         "声明式 SettingItem + SettingsStore 自动持久化",
-                        this::openSettings)));
+                        this::openSettings),
+                SoftUi.actionArrowBlock(this, "API 一览（接口名 / 中文对照）",
+                        "全部公开 API 调用接口名与中文说明（点击可复制）",
+                        this::openApiList)));
         root.addView(SoftUi.group(this, "外观"));
         root.addView(SoftUi.card(this,
                 SoftUi.toggle(this, "全部控件毛玻璃", DemoPrefs.glassControls(this),
                         this::toggleGlass),
                 SoftUi.actionArrowBlock(this, "更换壁纸",
-                        Wallpapers.has(this)
-                                ? "当前：自选壁纸（可重新选择或恢复默认）"
-                                : "当前：内置渐变默认壁纸（可从相册选图作为毛玻璃背景底图）",
+                        wallpaperSummary(),
                         this::chooseWallpaper)));
         root.addView(SoftUi.group(this, "说明"));
         root.addView(SoftUi.card(this,
                 SoftUi.infoBlock(this, "SoftUi",
                         "零依赖 Android UI 组件库；本 Demo 演示全部公开组件"),
-                SoftUi.info(this, "版本", "v1.3.25")));
+                SoftUi.info(this, "版本", "v1.3.25"),
+                SoftUi.info(this, "壁纸", "默认无壁纸；壁纸只在首页生效")));
         // 全部控件毛玻璃：复用既有 StaticGlass / Card.enableGlass 给所有控件套高斯模糊背景
         DemoPrefs.applyGlass(this, root);
+        // 首页启用壁纸时，卡片也套上毛玻璃（壁纸只在一级界面生效，二级页不采样壁纸）
+        applyWallpaperGlass(root);
         setContentView(page);
         SoftUi.setUnderlay(page);
         anchorBackdrop();
@@ -160,6 +165,26 @@ public class MainActivity extends BackActivity {
             }
         }
     }
+    /** 首页启用壁纸时给卡片套毛玻璃：壁纸只在一级界面有效，用于展示壁纸 + 毛玻璃的搭配效果。 */
+    private void applyWallpaperGlass(LinearLayout root) {
+        if (wall == null || root == null) return;
+        boolean any = false;
+        for (int i = 0; i < root.getChildCount(); i++) {
+            View ch = root.getChildAt(i);
+            if (ch instanceof Card) {
+                ((Card) ch).enableGlass(SoftUi.HEADER_BLUR, SoftUi.GLASS_TINT);
+                any = true;
+            }
+        }
+        if (any && page != null) page.post(SoftUi::refreshGlass);
+    }
+    /** 当前壁纸状态文案（壁纸只在一级首页生效）。 */
+    private String wallpaperSummary() {
+        int mode = Wallpapers.mode(this);
+        if (mode == Wallpapers.MODE_CUSTOM) return "当前：自选壁纸（相册图片）· 仅首页生效";
+        if (mode == Wallpapers.MODE_BUILTIN) return "当前：内置渐变壁纸 · 仅首页生效";
+        return "当前：无壁纸（默认，使用主题底色）· 仅首页生效";
+    }
     /** 切换全局控件毛玻璃：保存选择并重建页面（所有控件改用高斯模糊背景）。 */
     private void toggleGlass(boolean on) {
         DemoPrefs.setGlassControls(this, on);
@@ -170,11 +195,33 @@ public class MainActivity extends BackActivity {
         else rebuild();
     }
     private void chooseWallpaper() {
-        SoftUi.singleChoiceDialog(page, "更换壁纸",
-                new String[]{"从相册选择", "恢复默认壁纸"}, 0, idx -> {
+        int mode = Wallpapers.mode(this);
+        int checked = mode == Wallpapers.MODE_CUSTOM ? 0
+                : (mode == Wallpapers.MODE_BUILTIN ? 1 : 2);
+        SoftUi.singleChoiceDialog(page, "更换壁纸（仅首页生效）",
+                new String[]{"从相册选择", "内置渐变壁纸", "无壁纸（移除）"}, checked, idx -> {
                     if (idx == 0) pickWallpaper();
-                    else resetWallpaper();
+                    else if (idx == 1) useBuiltinWallpaper();
+                    else removeWallpaper();
                 });
+    }
+    private void useBuiltinWallpaper() {
+        if (Wallpapers.mode(this) == Wallpapers.MODE_BUILTIN) {
+            SoftUi.toast(this, "当前已是内置渐变壁纸");
+            return;
+        }
+        Wallpapers.setBuiltin(this);
+        SoftUi.toast(this, "已使用内置渐变壁纸");
+        rebuild();
+    }
+    private void removeWallpaper() {
+        if (Wallpapers.mode(this) == Wallpapers.MODE_NONE) {
+            SoftUi.toast(this, "当前已无壁纸");
+            return;
+        }
+        Wallpapers.clear(this);
+        SoftUi.toast(this, "已移除壁纸");
+        rebuild();
     }
     private void pickWallpaper() {
         try {
@@ -190,16 +237,7 @@ public class MainActivity extends BackActivity {
         if (requestCode != REQ_PICK_WALLPAPER || resultCode != RESULT_OK
                 || data == null || data.getData() == null) return;
         if (!Wallpapers.importUri(this, data.getData())) return;
-        SoftUi.toast(this, "壁纸已更换");
-        rebuild();
-    }
-    private void resetWallpaper() {
-        if (!Wallpapers.has(this)) {
-            SoftUi.toast(this, "当前已是默认壁纸");
-            return;
-        }
-        Wallpapers.clear(this);
-        SoftUi.toast(this, "已恢复默认壁纸");
+        SoftUi.toast(this, "壁纸已更换（仅首页生效）");
         rebuild();
     }
     private void openComponents() {
@@ -207,5 +245,8 @@ public class MainActivity extends BackActivity {
     }
     private void openSettings() {
         startActivity(new Intent(this, SettingsDemoActivity.class));
+    }
+    private void openApiList() {
+        startActivity(new Intent(this, ApiListActivity.class));
     }
 }

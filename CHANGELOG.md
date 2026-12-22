@@ -20,8 +20,13 @@
 - `Row.subtitle(CharSequence)` / `Row.hasSubtitle()`：行标题列改为纵向容器，支持可选副标题（`SUB_SIZE` + `TEXT_SECONDARY` + 2dp 上间距），传 null / 空串可清除
 ### 演示 App
 - 版本号更新为 1.3.25（versionCode 26），首页 / 组件示例版本显示与设置页「更新日志」同步
+- 默认壁纸移除：默认无壁纸（页面使用主题底色）；原内置渐变默认壁纸改为「更换壁纸」里的「内置渐变壁纸」可选项（另有「从相册选择」与「无壁纸（移除）」）
+- 壁纸只在一级界面（首页）生效：二级页面（组件示例 / 设置页业务层示例 / API 一览）不再注入壁纸底图；首页启用壁纸时卡片自动套毛玻璃展示搭配效果；设置页业务层示例移除背景图设置项
+- 组件示例补齐全部控件：危险操作按钮、禁用按钮、`setIcon`、`Row.subtitle`、`backButton`、`infoDialog`（副标题 + 主操作 / 自定义内容 / 危险操作）、`confirm` 取消回调，以及控件状态 API（`findXxx` / `setRowTitle` / `setRowValue` / `setRowEnabled` / `setSegmentSelected` / `setToggleChecked` / `measureContentHeight`）
+- 组件示例顶部新增「外观演示」分组：**暗色模式** 开关（写入与设置页同源的 `theme_mode`，切换后原地重建页面）与 **彩色背景** 开关（默认关闭；开启后页面改用高饱和彩色渐变底图并自动给本页控件套毛玻璃，与首页开关无关，便于直接观察各组件的模糊 / 着色毛玻璃效果）；两个开关都通过 `page.post(this::rebuild)` 延后到下一帧重建，避免 `Switch.onTouchEvent` 同步回调里直接 `setContentView` 拆掉正在派发触摸的 View 树导致崩溃
+- 新增「API 一览」页：按分类列出 SoftUi 全部公开 API 调用接口名与中文说明（点击复制），覆盖 `SoftUi` 的 88 个公开静态方法、控件类方法与设置业务层方法
 ### 构建 / 验证
-- 库单元测试全过；demo 编译通过
+- 库单元测试全过；demo 编译通过（`:demo:assembleDebug` 成功）
 
 ## v1.3.24
 修复返回一级页面后控件毛玻璃丢失（且不引入任何闪烁）：

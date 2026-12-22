@@ -16,12 +16,22 @@ import java.io.InputStream;
 import java.io.OutputStream;
 
 /**
- * 演示 App 的壁纸：从相册选择后压缩保存到应用私有目录，
- * 各页面创建时通过 {@code SoftUi.scrollingScreen(..., bg)} / {@code BackdropView} 作为毛玻璃背景底图；
- * 未选择壁纸时用内置渐变默认壁纸，保证毛玻璃控件随时有底图可采样。
+ * 演示 App 的壁纸：从相册选择后压缩保存到应用私有目录，或使用内置渐变壁纸。
+ * 壁纸只在一级界面（首页 {@link MainActivity}）生效：首页创建时通过
+ * {@code SoftUi.scrollingScreen(..., bg)} 作为毛玻璃背景底图；二级页面不采样壁纸。
+ * 默认没有壁纸（页面使用主题底色），原内置渐变默认壁纸改为「更换壁纸」里的一个可选项。
  */
 final class Wallpapers {
     private static final String FILE_NAME = "wallpaper.jpg";
+    private static final String PREF = "softui_demo_wallpaper";
+    private static final String KEY_MODE = "mode";
+    /** 无壁纸（默认）：页面使用主题底色。 */
+    static final int MODE_NONE = 0;
+    /** 内置渐变壁纸（原默认壁纸，现为可选项）。 */
+    static final int MODE_BUILTIN = 1;
+    /** 用户从相册选择的自选壁纸。 */
+    static final int MODE_CUSTOM = 2;
+
     private static Bitmap cache;
     private static boolean loaded;
 
@@ -31,28 +41,42 @@ final class Wallpapers {
         return new File(c.getApplicationContext().getFilesDir(), FILE_NAME);
     }
 
-    /** 当前壁纸；未设置时返回内置的渐变默认壁纸（保证毛玻璃有底图可采样）。 */
+    private static android.content.SharedPreferences prefs(Context c) {
+        return c.getApplicationContext().getSharedPreferences(PREF, Context.MODE_PRIVATE);
+    }
+
+    /** 当前壁纸模式：无壁纸 / 内置渐变 / 自选。兼容旧版：只有文件没有标记时视为自选壁纸。 */
+    static synchronized int mode(Context c) {
+        android.content.SharedPreferences sp = prefs(c);
+        if (sp.contains(KEY_MODE)) return sp.getInt(KEY_MODE, MODE_NONE);
+        return file(c).exists() ? MODE_CUSTOM : MODE_NONE;
+    }
+
+    private static void saveMode(Context c, int mode) {
+        prefs(c).edit().putInt(KEY_MODE, mode).apply();
+    }
+
+    /** 当前壁纸；未设置（MODE_NONE）时返回 null（页面用主题底色）。壁纸只用于一级首页。 */
     static synchronized Bitmap current(Context c) {
+        int m = mode(c);
+        if (m == MODE_BUILTIN) return defaultWallpaper(c);
+        if (m != MODE_CUSTOM) return null;
         if (!loaded) {
             loaded = true;
             cache = decodeFile(file(c));
         }
         if (cache != null && !cache.isRecycled()) return cache;
-        return defaultWallpaper(c);
+        return null;
     }
 
-    /** 是否为用户自选壁纸（false 时为内置默认壁纸）。 */
+    /** 是否已启用壁纸（内置渐变或自选）。 */
     static synchronized boolean has(Context c) {
-        if (!loaded) {
-            loaded = true;
-            cache = decodeFile(file(c));
-        }
-        return cache != null && !cache.isRecycled();
+        return current(c) != null;
     }
 
     private static Bitmap defaultCache;
 
-    /** 内置默认壁纸：蓝紫到橙粉的柔和渐变 + 两个光斑（半分辨率生成，供毛玻璃采样）。 */
+    /** 内置渐变壁纸（原默认壁纸，现作为「更换壁纸」的可选项）：蓝紫到橙粉的柔和渐变 + 两个光斑。 */
     private static synchronized Bitmap defaultWallpaper(Context c) {
         if (defaultCache != null && !defaultCache.isRecycled()) return defaultCache;
         int w = Math.max(1, c.getResources().getDisplayMetrics().widthPixels / 2);
@@ -76,17 +100,13 @@ final class Wallpapers {
         return defaultCache;
     }
 
-    /** 保存并设为当前壁纸（b 为 null 等价于清除）。 */
+    /** 保存并设为当前壁纸（自选相册图片；b 为 null 等价于清除）。 */
     static synchronized void set(Context c, Bitmap b) {
+        if (b == null) { clear(c); return; }
         cache = b;
         loaded = true;
+        saveMode(c, MODE_CUSTOM);
         File f = file(c);
-        if (b == null) {
-            if (f.exists()) {
-                try { f.delete(); } catch (Throwable ignored) {}
-            }
-            return;
-        }
         OutputStream out = null;
         try {
             out = new FileOutputStream(f);
@@ -97,10 +117,23 @@ final class Wallpapers {
         }
     }
 
+    /** 选择内置渐变壁纸（原默认壁纸，现为可选项）：删除自选文件并切换模式。 */
+    static synchronized void setBuiltin(Context c) {
+        cache = null;
+        loaded = true;
+        saveMode(c, MODE_BUILTIN);
+        File f = file(c);
+        if (f.exists()) {
+            try { f.delete(); } catch (Throwable ignored) {}
+        }
+    }
+
+    /** 移除壁纸：回到默认（无壁纸，页面使用主题底色）。 */
     static synchronized void clear(Context c) {
         Bitmap old = cache;
         cache = null;
         loaded = true;
+        saveMode(c, MODE_NONE);
         File f = file(c);
         if (f.exists()) {
             try { f.delete(); } catch (Throwable ignored) {}

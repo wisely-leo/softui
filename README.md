@@ -69,10 +69,11 @@ SoftUi/
 │   └── src/main/
 │       ├── AndroidManifest.xml
 │       ├── java/io/github/wiselyleo/softui/demo/
-│       │   ├── MainActivity.java           # 入口列表 + 更换壁纸
-│       │   ├── SoftUiDemoActivity.java     # 组件示例（含预测返回）
+│       │   ├── MainActivity.java           # 入口列表 + 更换壁纸（壁纸仅首页生效）
+│       │   ├── SoftUiDemoActivity.java     # 组件示例（全部控件 + 预测返回）
 │       │   ├── SettingsDemoActivity.java   # 设置页业务层示例
-│       │   └── Wallpapers.java             # 壁纸选择 / 持久化
+│       │   ├── ApiListActivity.java        # API 一览（接口名 / 中文对照，可复制）
+│       │   └── Wallpapers.java             # 壁纸（无 / 内置渐变 / 自选相册）持久化
 │       └── res/                            # 主题 / 图标 / 字符串
 ├── CHANGELOG.md
 ├── LICENSE
@@ -134,7 +135,7 @@ implementation project(':SoftUi')
 adb install -r demo/build/outputs/apk/debug/demo-debug.apk
 ```
 
-首页两个入口：**组件示例**（全部公开控件：开关/滑块/颜色滑块/分段/依赖折叠/按钮/进度条/加载中/输入框与文本域/角标/图标行/信息与操作行/滚轮选择/各类对话框含颜色选择器与自定义面板/TabBar/Snackbar/空状态）与 **设置页业务层示例**（`SettingItem` + `SettingsStore` 自动持久化；并演示主题模式切换快照交叉淡入、背景图选择（`ACTION_OPEN_DOCUMENT` + 15MB 上限 + 持久读权限）、卡片毛玻璃、检查更新（GitHub Releases + 版本比较）、更新日志 / 关于）。首页还提供 **更换壁纸**（从相册选择图片后保存到应用私有目录，首页 / 组件示例 / 设置页业务层示例都以它作为毛玻璃背景底图，可恢复默认壁纸）与 **全部控件毛玻璃** 开关（开启后各页面在构建完成后调用 `SoftUi.glassAll`，卡片 / 按钮 / 输入框 / 文本域 / 角标等控件统一套上既有 `StaticGlass` 毛玻璃，选择持久保存）。演示 App 继承 `SoftUi.BackActivity` 并在 Manifest 设置 `android:enableOnBackInvokedCallback="true"`，可直接体验预测返回（Android 14+ 跟手水平滑动、提交后补完滑出动画，透明窗口露出上一页）。
+首页三个入口：**组件示例**（顶部「外观演示」分组提供 **暗色模式** 与 **彩色背景** 开关（暗色模式写入设置页同源的主题模式并原地重建；彩色背景默认关闭，开启后页面改用彩色渐变底图并自动给本页控件套毛玻璃，便于观察各组件毛玻璃效果）；全部公开控件：开关/滑块/颜色滑块/分段/依赖折叠/主次文字危险与禁用按钮/带图标按钮/进度条/加载中/输入框与文本域/角标/图标行/信息与操作行/Row 副标题/滚轮选择/各类对话框含信息对话框（副标题+主操作、自定义内容、危险操作）、确认（含取消回调）、颜色选择器与自定义面板/TabBar/Snackbar/空状态，以及控件状态 API 演示）、**设置页业务层示例**（`SettingItem` + `SettingsStore` 自动持久化；并演示主题模式切换快照交叉淡入、检查更新（GitHub Releases + 版本比较）、更新日志 / 关于）与 **API 一览**（按分类列出 SoftUi 全部公开 API 调用接口名及中文说明，点击复制）。首页还提供 **更换壁纸**（默认无壁纸；可选「从相册选择」（`ACTION_OPEN_DOCUMENT` + 15MB 上限 + 持久读权限，保存到应用私有目录）或「内置渐变壁纸」（原默认壁纸），也可移除；**壁纸只在一级首页生效**，二级页面不注入壁纸底图，首页启用壁纸时卡片自动套毛玻璃展示效果）与 **全部控件毛玻璃** 开关（开启后各页面在构建完成后调用 `SoftUi.glassAll`，卡片 / 按钮 / 输入框 / 文本域 / 角标等控件统一套上既有 `StaticGlass` 毛玻璃，选择持久保存）。演示 App 继承 `SoftUi.BackActivity` 并在 Manifest 设置 `android:enableOnBackInvokedCallback="true"`，可直接体验预测返回（Android 14+ 跟手水平滑动、提交后补完滑出动画，透明窗口露出上一页）。
 
 ## 快速开始
 
