@@ -1,4 +1,16 @@
 # Changelog
+## v1.3.24
+修复返回一级页面后控件毛玻璃丢失（且不引入任何闪烁）：
+### 壁纸锚点按窗口登记，一级 / 二级页面互不串用
+- 根因：`Backdrop.anchor` 是全库共享的静态引用。二级页面在前台时它会被改写成二级页面的 `BackdropView`（滑入 / 滑出期间还带 `translationX`），一级页面的 `GlassView` 用这个锚点算采样偏移就会错位；返回后一级页面又没有任何滚动 / 布局回调触发重算，毛玻璃就一直错位 / 丢失（v1.3.21 的 `refreshGlass()` 只是掩盖了这个问题，代价是返回时闪一下）
+- 修复：`Backdrop` 新增按窗口（`DecorView`）登记的 `ANCHORS` 表与 `anchorOf(View)`；`mapping/drawInto` 增加带 `View` 的重载，`GlassView.cacheLocation()` 只取「本窗口」的锚点，本窗口未登记时退回窗口坐标并保留上次正确偏移；`BackdropView.onAttachedToWindow()` 在 attach 后按当前窗口重新登记（设置页在 `setContentView` 之前就 `setBitmap`）
+### 返回时在同一帧里对齐玻璃层，不闪烁
+- `SoftUi.applyDepth()` 在返回动画收尾（`cover<=0.001`）且覆盖层还在时，先 `GlassSync.refresh()` 让一级页面玻璃层重新对齐采样偏移并重录显示列表，再 `clearUnderlayBlur()` 移除覆盖层；`resetUnderlay` 同理
+- 刷新发生在不透明快照仍盖住一级页面的那一帧内，用户看不到中间状态，因此返回后毛玻璃立即恢复且不闪一下
+### 演示 App
+- 版本号更新为 1.3.24（versionCode 25），首页 / 组件示例版本显示与设置页「更新日志」同步
+### 构建 / 验证
+- 库与 demo 的 Android Lint 均 0 项；单元测试 48 项全过
 ## v1.3.23
 去掉多余的玻璃层刷新 + 修复开关点击崩溃 + 进入二级页面不再洗掉一级页面毛玻璃：
 ### 去掉 onResume 的 refreshGlass（消除返回时闪一下）

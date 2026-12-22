@@ -26,6 +26,14 @@ final class Backdrop {
     static android.graphics.Bitmap src;
 
     static java.lang.ref.WeakReference<View> anchor;
+    /**
+     * 按窗口（DecorView）各自登记壁纸锚点。
+     * 一级 / 二级 Activity 会同时存在：若所有窗口共用同一个静态 anchor，二级页面在前台时
+     * 一级页面的玻璃层会拿二级页面的 BackdropView（滑入 / 滑出时还带 translationX）来算
+     * 采样偏移，返回后一级页面毛玻璃就会错位 / 不可见。
+     */
+    private static final java.util.WeakHashMap<View, java.lang.ref.WeakReference<View>> ANCHORS =
+            new java.util.WeakHashMap<>();
     static final float[] MAP = new float[3];
     /** 上次登记时屏幕尺寸：anchor 还没测量/布局时用它兜底计算映射。 */
     static int screenW, screenH;
@@ -40,20 +48,47 @@ final class Backdrop {
         if (anchorView != null) {
             anchor = new java.lang.ref.WeakReference<>(anchorView);
             try {
+                View root = anchorView.getRootView();
+                if (root != null) {
+                    ANCHORS.put(root, new java.lang.ref.WeakReference<>(anchorView));
+                }
+            } catch (Throwable ignored) {}
+            try {
                 android.util.DisplayMetrics dm = anchorView.getResources().getDisplayMetrics();
                 if (dm != null && dm.widthPixels > 0 && dm.heightPixels > 0) {
                     screenW = dm.widthPixels;
                     screenH = dm.heightPixels;
                 }
             } catch (Throwable ignored) {}
+        } else if (b == null) {
+            anchor = null;
+            try { ANCHORS.clear(); } catch (Throwable ignored) {}
         }
+    }
+    /** 取与 v 同窗口的壁纸锚点；没有登记时退回全局锚点（仅当它也在同一窗口）。 */
+    static View anchorOf(View v) {
+        if (v == null) return null;
+        try {
+            View root = v.getRootView();
+            java.lang.ref.WeakReference<View> r = ANCHORS.get(root);
+            View a = r == null ? null : r.get();
+            if (a != null && a.getRootView() == root) return a;
+            View g = anchor == null ? null : anchor.get();
+            if (g != null && g.getRootView() == root) return g;
+        } catch (Throwable ignored) {}
+        return null;
     }
     static boolean ready() {
         return src != null && !src.isRecycled();
     }
     static boolean mapping() {
+        return mapping(null);
+    }
+    static boolean mapping(View forView) {
         if (!ready()) return false;
-        View a = anchor == null ? null : anchor.get();
+        View a = forView == null
+                ? (anchor == null ? null : anchor.get())
+                : anchorOf(forView);
         int aw = 0, ah = 0;
         if (a != null) {
             aw = a.getWidth();
@@ -75,7 +110,10 @@ final class Backdrop {
         return true;
     }
     static void drawInto(Canvas cv, int relX, int relY, Paint p) {
-        if (!mapping()) return;
+        drawInto(cv, relX, relY, p, null);
+    }
+    static void drawInto(Canvas cv, int relX, int relY, Paint p, View forView) {
+        if (!mapping(forView)) return;
         cv.save();
         cv.translate(MAP[1] - relX, MAP[2] - relY);
         cv.scale(MAP[0], MAP[0]);

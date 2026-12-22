@@ -268,7 +268,10 @@ public class SettingsDemoActivity extends BackActivity {
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "v1.3.23\n"
+    private static final String CHANGELOG = "v1.3.24\n"
+            + "· 每个窗口各自登记壁纸锚点：一级 / 二级页面同时存在时不再互相串用滑动中的锚点，返回后毛玻璃不再错位 / 丢失\n"
+            + "· 返回结束时先在不透明快照仍盖住一级页面期间对齐并重录玻璃层，再移除覆盖层：返回后毛玻璃立即恢复且零闪烁\n"
+            + "v1.3.23\n"
             + "· 去掉 onResume 的 refreshGlass（返回时重绘玻璃层会闪一下）\n"
             + "· 修复点「全部控件毛玻璃」开关崩溃（触摸回调里同步重建→拆 View 树）；改为 post 到下一帧\n"
             + "· 一级页面 onPause 时仍在前台：预抓 PixelCopy 窗口快照（含毛玻璃），二级页过渡不再洗掉一级页面毛玻璃\n"

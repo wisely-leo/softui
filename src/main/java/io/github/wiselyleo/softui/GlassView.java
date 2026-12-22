@@ -105,17 +105,23 @@ public abstract class GlassView extends android.widget.FrameLayout {
     }
     final void cacheLocation() {
         try {
-            View bd = Backdrop.anchor == null ? null : Backdrop.anchor.get();
-            if (bd == null) {
-                // 没有登记壁纸视图（或已被回收）：退化为屏幕坐标，别让玻璃层整个不画
+            getLocationInWindow(GlassSync.LOC2);
+            // 只用「本窗口」的壁纸锚点：一级 / 二级 Activity 同时存在时不能拿另一个窗口的
+            // BackdropView（滑入 / 滑出动画期间还带 translationX）来算偏移，否则返回后玻璃会错位/丢失。
+            View bd = Backdrop.anchorOf(this);
+            if (bd != null && bd != this) {
+                bd.getLocationInWindow(GlassSync.LOC1);
+                relX = GlassSync.LOC2[0] - GlassSync.LOC1[0];
+                relY = GlassSync.LOC2[1] - GlassSync.LOC1[1];
+            } else if (bd == this) {
                 relX = 0;
                 relY = 0;
-                return;
+            } else if (relX == Integer.MIN_VALUE || relY == Integer.MIN_VALUE) {
+                // 本窗口没有登记壁纸锚点（无壁纸 / 独立对话框窗口）：壁纸默认铺满窗口，退回窗口坐标；
+                // 已算过就保持上一次正确偏移，不要突然归零导致玻璃错位。
+                relX = GlassSync.LOC2[0];
+                relY = GlassSync.LOC2[1];
             }
-            getLocationInWindow(GlassSync.LOC2);
-            bd.getLocationInWindow(GlassSync.LOC1);
-            relX = GlassSync.LOC2[0] - GlassSync.LOC1[0];
-            relY = GlassSync.LOC2[1] - GlassSync.LOC1[1];
         } catch (Throwable ignored) {}
     }
     final void doTick() {

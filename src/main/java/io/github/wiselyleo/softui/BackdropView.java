@@ -33,12 +33,17 @@ public class BackdropView extends View {
         invalidate();
     }
     public android.graphics.Bitmap getBitmap() { return Backdrop.src; }
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        // 构造时 setBitmap 还没 attach（getRootView 不是 DecorView），attach 后按当前窗口重新登记锚点
+        if (Backdrop.src != null) Backdrop.setSource(Backdrop.src, this);
+    }
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         super.onSizeChanged(w, h, ow, oh);
         invalidate();
     }
     @Override protected void onDraw(Canvas cv) {
         if (!Backdrop.ready()) return;
-        Backdrop.drawInto(cv, 0, 0, p);
+        Backdrop.drawInto(cv, 0, 0, p, this);
     }
 }

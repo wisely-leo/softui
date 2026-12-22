@@ -29,6 +29,6 @@ public class StaticGlass extends GlassView {
     }
     @Override void drawSource(Canvas cv) {
         if (relX == Integer.MIN_VALUE) cacheLocation();
-        Backdrop.drawInto(cv, relX, relY, srcPaint);
+        Backdrop.drawInto(cv, relX, relY, srcPaint, this);
     }
 }

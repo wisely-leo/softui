@@ -78,7 +78,7 @@ public class LiveGlass extends GlassView {
             buf.eraseColor(CANVAS);
             Canvas cc = new Canvas(buf);
             cc.scale(1f / SCALE, 1f / SCALE);
-            if (Backdrop.ready()) Backdrop.drawInto(cc, relX, relY, srcPaint);
+            if (Backdrop.ready()) Backdrop.drawInto(cc, relX, relY, srcPaint, this);
             if (content != null) {
                 content.getLocationInWindow(locA);
                 getLocationInWindow(locB);

@@ -2989,6 +2989,10 @@ public final class SoftUi {
         v.setScaleY(1f);
         v.setTranslationX(0f);
         clearDepthEffect(v);
+        if (underlayBlurs.containsKey(v)) {
+            // 覆盖层还在（一级页面仍被遮住）时先刷新玻璃层，再移除覆盖层
+            try { GlassSync.refresh(); } catch (Throwable ignored) {}
+        }
         clearUnderlayBlur(v);
         DepthOutline out = depthOutlines.get(v);
         if (out != null) out.radius[0] = 0f;
@@ -3202,6 +3206,11 @@ public final class SoftUi {
                 // 页面已脱离窗口 / Activity 正在结束：只清理覆盖层，绝不重新挂上，
                 // 否则残留的覆盖层会盖住一级页面，让它看起来“毛玻璃 / 刷新不恢复”。
                 if (cover <= 0.001f || !page.isAttachedToWindow() || activityFinishing(page)) {
+                    if (cover <= 0.001f && underlayBlurs.containsKey(u)) {
+                        // 覆盖层还在（一级页面仍被不透明快照盖着）时先让玻璃层重新对齐采样偏移并重录
+                        // 显示列表，再移除覆盖层：同一帧内完成，不闪烁，返回后毛玻璃立即恢复。
+                        try { GlassSync.refresh(); } catch (Throwable ignored) {}
+                    }
                     clearUnderlayBlur(u);
                 } else {
                     UnderlayBlurView bv = underlayBlurs.get(u);
