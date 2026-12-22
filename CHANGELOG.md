@@ -1,4 +1,18 @@
 # Changelog
+## v1.3.21
+深色毛玻璃补齐 + 下层渐进模糊改为真实模糊级别渐变 + 返回后毛玻璃恢复 + 状态切换闪白修复：
+### 控件深色毛玻璃
+- `glassTint`：深色主题下 `INPUT_FILL` / `BTN_SUBTLE` 本身是低透明度白色，直接沿用填充色会让输入框 / 文本域 / 次按钮 / 文字按钮 / 分组操作等控件在深色下仍呈浅色玻璃（看起来没适配）；现深色下中性控件统一用深色表面色（`0xFF1C1C1E × GLASS_FILL_ALPHA`）着色，与卡片 / 对话框深色毛玻璃一致；重点色控件仍走对应颜色的彩色半透明毛玻璃
+### 预测返回 / 二级页面过渡
+- 去掉“透明度渐变”：`UnderlayBlurView` 不再只改整层 alpha，改为一次性快照 + 8 级固定模糊半径（0 ~ `UNDERLAY_BLUR_DP` 18dp）的预置层；按覆盖度在相邻两级之间以不透明混合切换（底层始终 alpha=1，整体始终不透明），呈现真正的模糊强度渐强 / 渐弱；模糊核固定不变 → 不会像素颤抖；压暗仍随覆盖度变化
+### 一级界面毛玻璃恢复
+- 修复切换二级界面后一级页面偶发无法恢复毛玻璃：当页面已脱离窗口 / Activity 正在结束时 `applyDepth` 只清理下层模糊覆盖层、不再重新挂载；`clearUnderlayBlur` 增加本窗口同源残留层扫描兜底；`BackActivity.onDestroy` 调用 `SoftUi.onActivityDestroyed()` 清理属于该 Activity 的景深动画与覆盖层并回收已 detach 的滚动监听；首页 / 组件示例 / 设置页 `onResume` 调用 `SoftUi.refreshGlass()`，首页 onResume 在重新锚定壁纸后刷新，保证从二级页返回后采样源与玻璃层立即恢复
+### 状态切换闪白
+- 首页窗口背景改为跟随当前主题的 `CANVAS`（`getWindow().setBackgroundDrawable(ColorDrawable(SoftUi.CANVAS))`），不再使用主题资源里固定的白色；主题 / 控件毛玻璃开关等 `recreate()` 淡入时不再闪白
+### 演示 App
+- 版本号更新为 1.3.21（versionCode 22），首页版本显示与设置页「更新日志」同步
+### 构建 / 验证
+- 库与 demo 的 Android Lint 均 0 项；单元测试 48 项全过（新增深色中性毛玻璃着色用例）
 ## v1.3.20
 下层页面模糊方向修正 + 修复像素颤抖：
 ### 预测返回 / 二级页面过渡

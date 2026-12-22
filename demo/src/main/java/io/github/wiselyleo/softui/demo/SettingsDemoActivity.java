@@ -65,6 +65,15 @@ public class SettingsDemoActivity extends BackActivity {
         buildUi();
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (SoftUi.resolveDark(this, store == null ? SettingsStore.THEME_SYSTEM : store.getThemeMode()) != builtDark) {
+            sFadeOnCreate = true;
+            recreate();
+            return;
+        }
+        SoftUi.refreshGlass();
+    }
     @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         // 系统深色模式切换：清单声明 configChanges="uiMode"，由本方法按 store 的主题模式重新应用主题；
@@ -278,7 +287,12 @@ public class SettingsDemoActivity extends BackActivity {
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "v1.3.20\n"
+    private static final String CHANGELOG = "v1.3.21\n"
+            + "· 深色毛玻璃补齐：输入框 / 文本域 / 次按钮 / 文字按钮等中性控件改用深色玻璃\n"
+            + "· 下层渐进模糊去掉透明度渐变：多级固定模糊半径不透明混合，真正渐强 / 渐弱且不抖\n"
+            + "· 修复切换二级页面后毛玻璃偶发不恢复（清理残留模糊覆盖层 + 返回时刷新玻璃）\n"
+            + "· 修复状态切换（recreate 淡入）时窗口闪白：窗口背景跟随当前主题底色\n"
+            + "v1.3.20\n"
             + "· 一级页面模糊方向：入场（覆盖）渐强、退场 / 预测返回滑出渐弱\n"
             + "· 修复模糊像素颤抖：改用固定半径模糊覆盖层，只改 alpha\n"
             + "v1.3.19\n"

@@ -146,6 +146,7 @@ public class BackActivity extends android.app.Activity {
     @Override protected void onDestroy() {
         releaseDispatcher();
         backStack.clear();
+        SoftUi.onActivityDestroyed(this);
         super.onDestroy();
     }
 }

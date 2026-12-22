@@ -28,6 +28,9 @@ public class MainActivity extends BackActivity {
         super.onCreate(savedInstanceState);
         SoftUi.initTheme(this, DemoPrefs.themeMode(this));
         builtDark = SoftUi.DARK;
+        // 窗口底色跟随当前主题（而不是主题资源里固定的白色）：recreate 淡入时不再闪白
+        getWindow().setBackgroundDrawable(
+                new android.graphics.drawable.ColorDrawable(SoftUi.CANVAS));
         SoftUi.edgeToEdge(this);
         wall = Wallpapers.current(this);
         page = (wall != null)
@@ -56,7 +59,7 @@ public class MainActivity extends BackActivity {
         root.addView(SoftUi.card(this,
                 SoftUi.infoBlock(this, "SoftUi",
                         "零依赖 Android UI 组件库；本 Demo 演示全部公开组件"),
-                SoftUi.info(this, "版本", "v1.3.20")));
+                SoftUi.info(this, "版本", "v1.3.21")));
         // 全部控件毛玻璃：复用既有 StaticGlass / Card.enableGlass 给所有控件套高斯模糊背景
         DemoPrefs.applyGlass(this, root);
         setContentView(page);
@@ -80,6 +83,8 @@ public class MainActivity extends BackActivity {
         // 登记首页为底层页面：二级页面滑入/滑出/预测返回时作为毛玻璃采样源并压暗（同时复位）
         SoftUi.setUnderlay(page);
         anchorBackdrop();
+        // 从二级页面返回后重新对齐采样源 / 偏移，并强制刷新所有玻璃层
+        SoftUi.refreshGlass();
     }
 
     @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {

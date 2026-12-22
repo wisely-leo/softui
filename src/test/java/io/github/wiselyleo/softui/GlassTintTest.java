@@ -52,6 +52,24 @@ public class GlassTintTest {
         assertTrue((subtle >>> 24) > 0);
     }
 
+    @Test public void darkNeutralTintUsesDarkSurfaceInsteadOfWhiteFill() {
+        // 深色 INPUT_FILL / BTN_SUBTLE 是低透明度白色，若沿用填充色会得到浅色玻璃
+        boolean old = SoftUi.DARK;
+        try {
+            SoftUi.DARK = true;
+            int input = SoftUi.glassTint(0x1FFFFFFF);
+            assertEquals(0x1C1C1E, input & 0x00FFFFFF);
+            assertTrue("深色中性玻璃要带深色着色: " + Integer.toHexString(input), (input >>> 24) >= 128);
+            int plain = SoftUi.glassTint(0x00000000);
+            assertEquals(0x1C1C1E, plain & 0x00FFFFFF);
+            // 深色下的重点色仍走对应颜色的彩色毛玻璃
+            int accent = SoftUi.glassTint(0xFF0A84FF);
+            assertEquals(0x0A84FF, accent & 0x00FFFFFF);
+        } finally {
+            SoftUi.DARK = old;
+        }
+    }
+
     @Test public void accentAlphaIsConfigurable() {
         float old = SoftUi.GLASS_ACCENT_ALPHA;
         try {
