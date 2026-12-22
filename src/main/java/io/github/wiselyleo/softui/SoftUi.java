@@ -2634,6 +2634,9 @@ public final class SoftUi {
             new java.util.WeakHashMap<>();
     private static final java.util.WeakHashMap<View, DepthGlassView> depthGlasses =
             new java.util.WeakHashMap<>();
+    /** 下层（一级）页面渐进模糊覆盖层（每个 underlay 一份：一次性快照 + 固定模糊半径，只调 alpha）。 */
+    private static final java.util.WeakHashMap<View, UnderlayBlurView> underlayBlurs =
+            new java.util.WeakHashMap<>();
     /** 圆角随进度变化的面板 outline（半径由 applyDepth 写入）。 */
     private static final class DepthOutline extends android.view.ViewOutlineProvider {
         final float[] radius = new float[1];
@@ -2703,6 +2706,66 @@ public final class SoftUi {
             if ((GLASS_TINT >>> 24) != 0) cv.drawColor(GLASS_TINT);
         }
     }
+    /**
+     * 下层（一级）页面「随覆盖度渐强 / 渐弱」的高斯模糊覆盖层：
+     * 只做一次快照 + 固定半径 RenderEffect 模糊，动画期间只改 alpha
+     * （逐帧改模糊半径会让 Skia 模糊核量化跳变，出现像素颤抖）。
+     */
+    private static final class UnderlayBlurView extends View {
+        private final java.lang.ref.WeakReference<View> srcRef;
+        private final android.graphics.Bitmap buf;
+        private final android.graphics.Paint paint =
+                new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+        private final android.graphics.Rect dst = new android.graphics.Rect();
+        private final int[] locA = new int[2];
+        private final int[] locB = new int[2];
+        private final int srcW, srcH;
+        UnderlayBlurView(final android.content.Context c, final View source) {
+            super(c);
+            srcRef = new java.lang.ref.WeakReference<>(source);
+            int w = source.getWidth(), h = source.getHeight();
+            if (w <= 0 || h <= 0) {
+                w = getResources().getDisplayMetrics().widthPixels;
+                h = getResources().getDisplayMetrics().heightPixels;
+            }
+            srcW = w;
+            srcH = h;
+            final int sc = 4;
+            int bw = Math.max(1, w / sc), bh = Math.max(1, h / sc);
+            buf = android.graphics.Bitmap.createBitmap(
+                    bw, bh, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas cc = new android.graphics.Canvas(buf);
+            cc.scale(1f / sc, 1f / sc);
+            try { source.draw(cc); } catch (Throwable ignored) {}
+            cc.setBitmap(null);
+            setWillNotDraw(false);
+            setClickable(false);
+            setFocusable(false);
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                float r = dp(c, UNDERLAY_BLUR_DP);
+                try {
+                    setRenderEffect(android.graphics.RenderEffect.createBlurEffect(
+                            r, r, android.graphics.Shader.TileMode.CLAMP));
+                } catch (Throwable ignored) {}
+            }
+        }
+        void dispose() {
+            try {
+                if (buf != null && !buf.isRecycled()) buf.recycle();
+            } catch (Throwable ignored) {}
+        }
+        @Override protected void onDraw(android.graphics.Canvas cv) {
+            if (buf == null || buf.isRecycled()) return;
+            View src = srcRef.get();
+            if (src == null) return;
+            src.getLocationInWindow(locA);
+            getLocationInWindow(locB);
+            int tx = locA[0] - locB[0], ty = locA[1] - locB[1];
+            dst.set(tx, ty, tx + srcW, ty + srcH);
+            cv.drawBitmap(buf, null, dst, paint);
+            cv.drawColor(Math.round(UNDERLAY_DIM * 255f) << 24);
+        }
+    }
     /** 屏幕物理圆角半径（px）；API 31+ 从 WindowInsets 读取，低版本回退 24dp。 */
     private static float screenCornerRadius(final View v) {
         if (android.os.Build.VERSION.SDK_INT >= 31) {
@@ -2738,6 +2801,7 @@ public final class SoftUi {
         v.setScaleY(1f);
         v.setTranslationX(0f);
         clearDepthEffect(v);
+        clearUnderlayBlur(v);
         DepthOutline out = depthOutlines.get(v);
         if (out != null) out.radius[0] = 0f;
         if (v.getClipToOutline()) v.setClipToOutline(false);
@@ -2745,6 +2809,16 @@ public final class SoftUi {
     private static void clearDepthEffect(final View v) {
         if (v == null || android.os.Build.VERSION.SDK_INT < 31) return;
         try { v.setRenderEffect(null); } catch (Throwable ignored) {}
+    }
+    private static void clearUnderlayBlur(final View u) {
+        if (u == null) return;
+        UnderlayBlurView b = underlayBlurs.remove(u);
+        if (b == null) return;
+        android.view.ViewParent p = b.getParent();
+        if (p instanceof ViewGroup) {
+            try { ((ViewGroup) p).removeView(b); } catch (Throwable ignored) {}
+        }
+        b.dispose();
     }
     private static View underlay() {
         java.lang.ref.WeakReference<View> r = underlayRef;
@@ -2812,28 +2886,35 @@ public final class SoftUi {
             if (gp instanceof ViewGroup) ((ViewGroup) gp).removeView(glass);
             glass.dispose();
         }
-        // 下层（一级）页面：随返回进度逐渐高斯模糊（预测返回跟手），同时按进度压暗；
-        // 上层滑出（q→1）时压暗逐渐恢复；模糊在最后 15% 收回 0，避免露出的页面还是虚的
+        // 下层（一级）页面：模糊随「上层覆盖度」（1 - q）渐强 / 渐弱 —— 二级界面入场覆盖时渐强、
+        // 退场 / 预测返回滑出时渐弱；压暗也并入同一层。用一次性快照 + 固定模糊半径的覆盖层、
+        // 只改 alpha：逐帧改 RenderEffect 模糊半径会让模糊核量化跳变（像素颤抖）
         View u = underlay();
         if (u != null && u != page && android.os.Build.VERSION.SDK_INT >= 31) {
+            float cover = 1f - q;
             try {
-                if (q <= 0.001f || q >= 0.999f) {
-                    u.setRenderEffect(null);
+                if (cover <= 0.001f) {
+                    clearUnderlayBlur(u);
                 } else {
-                    android.graphics.ColorMatrix cm = new android.graphics.ColorMatrix();
-                    float dim = 1f - UNDERLAY_DIM * (1f - q);
-                    cm.setScale(dim, dim, dim, 1f);
-                    android.graphics.RenderEffect eff =
-                            android.graphics.RenderEffect.createColorFilterEffect(
-                                    new android.graphics.ColorMatrixColorFilter(cm));
-                    float blurPx = dp(c, UNDERLAY_BLUR_DP) * Math.min(1f, q / 0.85f);
-                    if (q > 0.85f) blurPx *= Math.max(0f, (1f - q) / 0.15f);
-                    if (blurPx > 0.5f) {
-                        eff = android.graphics.RenderEffect.createChainEffect(eff,
-                                android.graphics.RenderEffect.createBlurEffect(blurPx, blurPx,
-                                        android.graphics.Shader.TileMode.CLAMP));
+                    UnderlayBlurView bv = underlayBlurs.get(u);
+                    if (bv == null) {
+                        android.view.ViewParent up = u.getParent();
+                        if (up instanceof android.widget.FrameLayout) {
+                            try {
+                                bv = new UnderlayBlurView(c, u);
+                                ((ViewGroup) up).addView(bv,
+                                        new ViewGroup.LayoutParams(
+                                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                                ViewGroup.LayoutParams.MATCH_PARENT));
+                                underlayBlurs.put(u, bv);
+                            } catch (Throwable ignored) {
+                                bv = null;
+                            }
+                        }
                     }
-                    u.setRenderEffect(eff);
+                    if (bv != null && Math.abs(bv.getAlpha() - cover) > 0.001f) {
+                        bv.setAlpha(cover);
+                    }
                 }
             } catch (Throwable ignored) {}
         }

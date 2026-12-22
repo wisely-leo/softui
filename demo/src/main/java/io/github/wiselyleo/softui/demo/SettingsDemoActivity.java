@@ -278,7 +278,10 @@ public class SettingsDemoActivity extends BackActivity {
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "v1.3.19\n"
+    private static final String CHANGELOG = "v1.3.20\n"
+            + "· 一级页面模糊方向：入场（覆盖）渐强、退场 / 预测返回滑出渐弱\n"
+            + "· 修复模糊像素颤抖：改用固定半径模糊覆盖层，只改 alpha\n"
+            + "v1.3.19\n"
             + "· 修复 Snackbar 尺寸异常（LiveGlass 把提示条撑成满屏）：外层改用 GlassBox 按内容测量"
             + "· 深色模式补齐 NumberPicker / ColorSlider / Slider / 按钮禁用态"
             + "· 预测返回：一级页面随返回进度逐渐高斯模糊（API 31+）"

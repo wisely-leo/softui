@@ -291,6 +291,7 @@ SoftUi.setLogSink(new SoftUi.LogSink() {
 - 如需与 ColorOS Blur Enhance 设置页对接（SharedPreferences `blur_enhance`、`/data/local/tmp/ColorOSBlurEnhance/blur.conf`、广播 `com.wiselyleo.blurenhance.SETCONF`），参考原仓库的 `SettingsStore.java`
 
 ## 版本
+- **v1.3.20** — 一级页面模糊方向改为随覆盖度：入场渐强 / 退场渐弱；修复模糊像素颤抖（固定半径模糊覆盖层 + 只改 alpha）（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.19** — 修复 Snackbar 尺寸异常（外层改用 `GlassBox`）；NumberPicker / ColorSlider / Slider / 按钮禁用态补齐深色模式；预测返回时一级页面随进度逐渐高斯模糊（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.18** — 修复系统切换深浅色后毛玻璃「冻结」（滚动监听改为每个滚动容器各自挂一份）；Snackbar 补上毛玻璃（`LiveGlass`，同对话框面板）（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.17** — 对齐原仓库的主题 / 状态切换：系统深浅色切换统一 `recreate()` + 420ms 淡入，设置页滚动位置跨重建保留（static `sScrollY`），首页 / 组件示例重建同样淡入、不重放滑入（详见 [CHANGELOG.md](CHANGELOG.md)）
