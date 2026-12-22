@@ -1,0 +1,12 @@
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+*.log
+*.log.*
+build/
+.gradle/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
