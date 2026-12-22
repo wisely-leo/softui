@@ -1,10 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 关闭系统默认 Activity 过渡，由页面视图自行做滑入/滑出 -->
+    <style name="NoWindowAnimation" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/none</item>
+        <item name="android:activityOpenExitAnimation">@anim/none</item>
+        <item name="android:activityCloseEnterAnimation">@anim/none</item>
+        <item name="android:activityCloseExitAnimation">@anim/none</item>
+    </style>
     <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/white</item>
         <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowAnimationStyle">@style/NoWindowAnimation</item>
     </style>
-
     <!-- 二级页面：透明窗口，预测返回滑动时露出上一页 -->
     <style name="SecondaryTheme" parent="AppTheme">
         <item name="android:windowIsTranslucent">true</item>

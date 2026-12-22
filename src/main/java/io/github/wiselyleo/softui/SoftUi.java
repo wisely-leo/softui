@@ -3368,9 +3368,21 @@ public final class SoftUi {
         default void onBackProgressed(float progress, int swipeEdge) {
             onBackProgressed(progress);
         }
+        /** API 34+ 同时带手指坐标 touchX（px，未知时为负）；默认忽略。 */
+        default void onBackProgressed(float progress, int swipeEdge, float touchX) {
+            onBackProgressed(progress, swipeEdge);
+        }
         void onBackCancelled();
         /** 手势完成、即将执行返回动作。 */
         void onBackInvoked();
+        /**
+         * 手势完成后的收尾：默认立即执行 invoke；需要先播完退出动画时可重写此方法，
+         * 在动画结束时再调用 invoke（invoke 内会触发业务返回回调）。
+         */
+        default void onBackInvoked(Runnable invoke) {
+            onBackInvoked();
+            if (invoke != null) invoke.run();
+        }
     }
 
     private static final BackHandle NOOP_BACK_HANDLE = () -> {};
@@ -3394,7 +3406,8 @@ public final class SoftUi {
     /**
      * 把系统返回绑定到 onBack（用于带返回按钮的页面）：
      * API 33+ 走 OnBackInvokedDispatcher（不依赖 AndroidX），API 34+ 同时接收预测返回进度并
-     * 默认对 view 做缩小 / 淡出过渡；低版本需 Activity 继承 {@link #BackActivity}。
+     * 默认对 view 做跟手水平滑动（完成时补完滑出动画再执行回调）；低版本需 Activity 继承
+     * {@link #BackActivity}。
      * view 从窗口 detach 时自动注销。
      */
     public static BackHandle bindBack(final View view, final OnClick onBack) {
@@ -3403,7 +3416,7 @@ public final class SoftUi {
 
     /**
      * 同 {@link #bindBack(View, OnClick)}，可自定义预测返回进度动画（API 34+）；
-     * anim 传 null 时使用对 view 的默认缩放 / 淡出过渡。
+     * anim 传 null 时使用对 view 的默认跟手水平滑动过渡。
      */
     public static BackHandle bindBack(final View view, final BackAnim anim,
                                       final OnClick onBack) {
@@ -3452,14 +3465,19 @@ public final class SoftUi {
                                 if (anim != null) anim.onBackStarted(e.getSwipeEdge());
                             }
                             @Override public void onBackProgressed(android.window.BackEvent e) {
-                                if (anim != null) anim.onBackProgressed(e.getProgress(), e.getSwipeEdge());
+                                if (anim != null) {
+                                    anim.onBackProgressed(e.getProgress(), e.getSwipeEdge(), e.getTouchX());
+                                }
                             }
                             @Override public void onBackCancelled() {
                                 if (anim != null) anim.onBackCancelled();
                             }
                             @Override public void onBackInvoked() {
-                                if (anim != null) anim.onBackInvoked();
-                                if (onBack != null) onBack.onClick();
+                                if (anim != null) {
+                                    anim.onBackInvoked(() -> { if (onBack != null) onBack.onClick(); });
+                                } else if (onBack != null) {
+                                    onBack.onClick();
+                                }
                             }
                         };
                 dispatcher.registerOnBackInvokedCallback(
@@ -3471,8 +3489,11 @@ public final class SoftUi {
             final android.window.OnBackInvokedCallback cb =
                     new android.window.OnBackInvokedCallback() {
                         @Override public void onBackInvoked() {
-                            if (anim != null) anim.onBackInvoked();
-                            if (onBack != null) onBack.onClick();
+                            if (anim != null) {
+                                anim.onBackInvoked(() -> { if (onBack != null) onBack.onClick(); });
+                            } else if (onBack != null) {
+                                onBack.onClick();
+                            }
                         }
                     };
             dispatcher.registerOnBackInvokedCallback(
@@ -3486,17 +3507,68 @@ public final class SoftUi {
         }
     }
 
-    /** 默认预测返回过渡：跟随手势方向水平滑动（左边缘向右滑出 / 右边缘向左滑出）。 */
+    private static int animWidth(final View v) {
+        int w = v.getWidth();
+        if (w <= 0) w = v.getResources().getDisplayMetrics().widthPixels;
+        return Math.max(1, w);
+    }
+    private static android.view.animation.Interpolator slideEaseOut() {
+        return new android.view.animation.PathInterpolator(0.2f, 0.85f, 0.3f, 1f);
+    }
+    private static android.view.animation.Interpolator slideEaseIn() {
+        return new android.view.animation.PathInterpolator(0.35f, 0f, 0.85f, 0.4f);
+    }
+    /**
+     * 二级页面进入动画：从右侧平滑滑入（与返回滑出方向对称，遵循“从哪里来回哪里去”）。
+     * 配合透明窗口主题时，滑入过程中可看到上一页。
+     */
+    public static void slideIn(final View page) {
+        if (page == null) return;
+        final int w = animWidth(page);
+        page.animate().cancel();
+        page.setScaleX(1f);
+        page.setScaleY(1f);
+        page.setAlpha(1f);
+        page.setTranslationX(w);
+        page.post(() -> page.animate().translationX(0f)
+                .setDuration(280)
+                .setInterpolator(slideEaseOut())
+                .start());
+    }
+    /** 二级页面退出动画：向右平滑滑出，动画结束后执行 end。 */
+    public static void slideOut(final View page, final Runnable end) {
+        if (page == null) {
+            if (end != null) end.run();
+            return;
+        }
+        final int w = animWidth(page);
+        page.animate().cancel();
+        page.animate().translationX(w)
+                .setDuration(240)
+                .setInterpolator(slideEaseIn())
+                .withEndAction(() -> { if (end != null) end.run(); })
+                .start();
+    }
+    /**
+     * 默认预测返回过渡：向左边缘手势 1:1 跟手向右滑，右边缘手势按 smoothstep 缓动向右滑；
+     * 取消时平滑回位，完成时补完剩余滑出动画后再触发返回回调（不是瞬间消失）。
+     */
     private static BackAnim viewBackAnim(final View v) {
         return new BackAnim() {
             /** BackEvent.EDGE_LEFT=0，EDGE_RIGHT=1。 */
             private int edge = 0;
+            private float touchX = -1f;
             @Override public void onBackStarted(int swipeEdge) {
                 edge = swipeEdge;
                 onBackStarted();
             }
             @Override public void onBackProgressed(float progress, int swipeEdge) {
                 edge = swipeEdge;
+                onBackProgressed(progress);
+            }
+            @Override public void onBackProgressed(float progress, int swipeEdge, float tx) {
+                edge = swipeEdge;
+                touchX = tx;
                 onBackProgressed(progress);
             }
             @Override public void onBackStarted() {
@@ -3508,28 +3580,57 @@ public final class SoftUi {
             }
             @Override public void onBackProgressed(float progress) {
                 float p = Math.max(0f, Math.min(1f, progress));
-                int w = v.getWidth();
-                if (w <= 0) w = v.getResources().getDisplayMetrics().widthPixels;
-                float dir = (edge == 1) ? -1f : 1f;
-                v.setTranslationX(dir * w * p);
+                int w = animWidth(v);
+                float target;
+                if (edge == 0 && touchX >= 0f) {
+                    // 左边缘手势：页面 1:1 跟随手指（触摸 x 即位移）
+                    target = Math.max(0f, Math.min(w, touchX));
+                } else {
+                    // 右边缘手势或触摸坐标不可用：smoothstep 缓动
+                    float e = p * p * (3f - 2f * p);
+                    target = w * e;
+                }
+                v.setTranslationX(target);
             }
-            @Override public void onBackCancelled() { animateBack(); }
+            @Override public void onBackCancelled() {
+                v.animate().cancel();
+                v.animate().translationX(0f)
+                        .setDuration(220)
+                        .setInterpolator(slideEaseOut())
+                        .start();
+            }
             @Override public void onBackInvoked() {
-                // 若回调里 finish() 了，保持滑出位置直到窗口消失；否则回到原位。
-                v.post(() -> {
-                    android.app.Activity a = findActivity(v.getContext());
-                    if (a != null && (a.isFinishing() || a.isDestroyed())) return;
-                    if (v.isAttachedToWindow()) animateBack();
-                });
+                // 旧入口：没有回调可延迟，直接走默认完成动画（无后续动作）
+                finishSlide(null);
             }
-            private void animateBack() {
-                v.animate().translationX(0f).setDuration(180)
-                        .setInterpolator(new android.view.animation.DecelerateInterpolator())
+            @Override public void onBackInvoked(final Runnable invoke) {
+                finishSlide(invoke);
+            }
+            private void finishSlide(final Runnable invoke) {
+                final int w = animWidth(v);
+                float cur = Math.max(0f, Math.min(w, v.getTranslationX()));
+                float remain = 1f - (cur / w);
+                long dur = Math.max(120L, Math.round(220f * remain));
+                v.animate().cancel();
+                v.animate().translationX(w)
+                        .setDuration(dur)
+                        .setInterpolator(slideEaseIn())
+                        .withEndAction(() -> {
+                            if (invoke != null) invoke.run();
+                            v.post(() -> {
+                                android.app.Activity a = findActivity(v.getContext());
+                                if (a != null && (a.isFinishing() || a.isDestroyed())) return;
+                                if (!v.isAttachedToWindow()) return;
+                                v.animate().translationX(0f)
+                                        .setDuration(200)
+                                        .setInterpolator(slideEaseOut())
+                                        .start();
+                            });
+                        })
                         .start();
             }
         };
     }
-
     /**
      * 带预测返回（Predictive Back）支持的 Activity 基类（不依赖 AndroidX）。
      * API 33+ 通过 OnBackInvokedDispatcher 接管系统返回，API 34+ 接收手势进度并对内容做
@@ -3587,7 +3688,7 @@ public final class SoftUi {
                                 @Override public void onBackProgressed(android.window.BackEvent e) {
                                     BackEntry en = topEntry();
                                     if (en != null && en.anim != null) {
-                                        en.anim.onBackProgressed(e.getProgress(), e.getSwipeEdge());
+                                        en.anim.onBackProgressed(e.getProgress(), e.getSwipeEdge(), e.getTouchX());
                                     }
                                 }
                                 @Override public void onBackCancelled() {
@@ -3635,8 +3736,11 @@ public final class SoftUi {
         private void dispatchBack() {
             BackEntry en = topEntry();
             if (en != null) {
-                if (en.anim != null) en.anim.onBackInvoked();
-                if (en.cb != null) en.cb.onClick();
+                if (en.anim != null) {
+                    en.anim.onBackInvoked(() -> { if (en.cb != null) en.cb.onClick(); });
+                } else if (en.cb != null) {
+                    en.cb.onClick();
+                }
                 return;
             }
             super.onBackPressed();
@@ -3645,7 +3749,11 @@ public final class SoftUi {
         public void onBackPressed() {
             BackEntry en = topEntry();
             if (en != null) {
-                if (en.cb != null) en.cb.onClick();
+                if (en.anim != null) {
+                    en.anim.onBackInvoked(() -> { if (en.cb != null) en.cb.onClick(); });
+                } else if (en.cb != null) {
+                    en.cb.onClick();
+                }
             } else {
                 super.onBackPressed();
             }

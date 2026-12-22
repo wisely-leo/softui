@@ -17,6 +17,7 @@ import io.github.wiselyleo.softui.SoftUi;
  * 组件示例：展示 SoftUi 的常用组件与预测返回支持。
  */
 public class SoftUiDemoActivity extends SoftUi.BackActivity {
+    private View page;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -25,7 +26,7 @@ public class SoftUiDemoActivity extends SoftUi.BackActivity {
         SoftUi.edgeToEdge(this);
 
         // 页面壳：毛玻璃顶栏 + 返回按钮
-        View page = SoftUi.scrollingScreen(this, "组件示例", this::finish);
+        page = SoftUi.scrollingScreen(this, "组件示例", this::close);
         // 系统返回 / 预测返回手势与返回按钮同一行为（Android 14+ 跟手水平滑动）
         SoftUi.bindBack(page, this::finish);
         LinearLayout root = SoftUi.contentOf(page);
@@ -124,6 +125,12 @@ public class SoftUiDemoActivity extends SoftUi.BackActivity {
                 SoftUi.BUTTON_SECONDARY, () -> SoftUi.snackbar(page, "已刷新")));
 
         setContentView(page);
+        SoftUi.slideIn(page);   // 从右侧平滑滑入
+    }
+    /** 顶栏返回按钮：向右滑出（与预测返回方向一致）后关闭页面。 */
+    private void close() {
+        if (page == null) { finish(); return; }
+        SoftUi.slideOut(page, this::finish);
     }
 
     /** 给快捷按钮容器加一个顶部间距。 */

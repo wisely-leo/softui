@@ -1,4 +1,16 @@
 # Changelog
+## v1.3.2
+预测返回与二级页面过渡动画优化：
+### 预测返回
+- 默认 `viewBackAnim` 改为跟手：左边缘手势按 `BackEvent.getTouchX()` 1:1 跟随手指右滑，右边缘手势按 smoothstep 缓动右滑
+- `BackAnim` 新增 `onBackProgressed(float progress, int swipeEdge, float touchX)` 默认重载与 `onBackInvoked(Runnable invoke)` 收尾钩子（旧实现自动兼容）
+- 手势提交后先补完剩余滑出动画再执行返回回调（不再瞬间消失）；若回调未 `finish()` 则自动平滑滑回；取消手势用缓动动画回位
+- `BackActivity.dispatchBack()` / `onBackPressed()` 统一经 `onBackInvoked(Runnable)` 执行回调
+### 进入 / 退出对称动画
+- 新增 `SoftUi.slideIn(View)`（右侧 280ms 缓入）与 `SoftUi.slideOut(View, Runnable)`（向右 240ms 缓出后执行回调），与预测返回方向一致，遵循“从哪里来回哪里去”
+- 演示 App 两个二级页面统一 `slideIn` 进入、顶栏返回按钮 `slideOut` 后 finish；预测返回默认动画同样向右滑出
+- 演示 App 主题关闭系统默认 Activity 窗口过渡（`NoWindowAnimation`），避免与页面动画叠加而生硬；二级页面透明窗口继续露出上一页
+- versionCode 3 / versionName 1.3.2
 ## v1.3.1
 修复与体验改进：
 ### 按压反馈

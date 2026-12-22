@@ -5,6 +5,7 @@
 package io.github.wiselyleo.softui.demo;
 
 import android.os.Bundle;
+import android.view.View;
 
 import io.github.wiselyleo.softui.SoftUi;
 import io.github.wiselyleo.softui.settings.SettingItem;
@@ -17,6 +18,7 @@ import io.github.wiselyleo.softui.settings.SettingsStore;
 public class SettingsDemoActivity extends SoftUi.BackActivity {
     private SettingsStore store;
     private SettingsPage page;
+    private View rootView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -29,7 +31,8 @@ public class SettingsDemoActivity extends SoftUi.BackActivity {
 
         // 2) 声明设置项并构建页面
         page = SettingsPage.builder(this, "示例设置", store)
-                .back(this::finish)   // 顶栏返回按钮 + 系统返回 / 预测返回手势
+                .back(this::close)    // 顶栏返回按钮
+                .systemBack(false)    // 系统返回由下方手动绑定，统一使用预测返回动画
                 .add(SettingItem.toggle("enable", "启用功能", true).group("通用"))
                 .add(SettingItem.slider("level", "强度", 50f, 0f, 100f, 5f, "%").group("通用"))
                 .add(SettingItem.toggle("wifi_only", "仅 Wi-Fi 下生效", false).group("通用"))
@@ -44,8 +47,15 @@ public class SettingsDemoActivity extends SoftUi.BackActivity {
                     // 某项设置被修改后立即回调（已写入 store）
                 })
                 .buildPage();
-
-        setContentView(page.root());
+        rootView = page.root();
+        setContentView(rootView);
+        SoftUi.bindBack(rootView, this::finish);
+        SoftUi.slideIn(rootView);   // 从右侧平滑滑入
+    }
+    /** 顶栏返回按钮：向右滑出（与预测返回方向一致）后关闭页面。 */
+    private void close() {
+        if (rootView == null) { finish(); return; }
+        SoftUi.slideOut(rootView, this::finish);
     }
 
     /** 恢复已注册设置项的默认值，并把界面同步回最新状态。 */
