@@ -3519,22 +3519,44 @@ public final class SoftUi {
         return new android.view.animation.PathInterpolator(0.35f, 0f, 0.85f, 0.4f);
     }
 
-    /* ---------- 景深（depth）：上层页面缩小 + 下层页面视差 ---------- */
+    /* ---------- 景深（depth）：下层模糊压暗 + 上层玻璃面板 ---------- */
     /** 上层页面滑出 / 进入时最大缩小比例。 */
     private static final float DEPTH_SCALE = 0.08f;
-    /** 下层页面最大缩小比例。 */
-    private static final float UNDERLAY_SCALE = 0.06f;
-    /** 下层页面最大水平视差（相对页面宽度的比例）。 */
-    private static final float UNDERLAY_PARALLAX = 0.03f;
+    /** 上层页面在进度尽头（半透明面板阶段）的最小不透明度。 */
+    private static final float DEPTH_ALPHA = 0.55f;
+    /** 上层页面高斯模糊最大半径（dp）。 */
+    private static final float DEPTH_BLUR_DP = 14f;
+    /** 上层面板圆角最大半径（dp）。 */
+    private static final float DEPTH_CORNER_DP = 22f;
+    /** 下层页面高斯模糊最大半径（dp）。 */
+    private static final float UNDERLAY_BLUR_DP = 8f;
+    /** 下层页面最大压暗强度（0~1）。 */
+    private static final float UNDERLAY_DIM = 0.28f;
     private static java.lang.ref.WeakReference<View> underlayRef;
     private static final java.util.WeakHashMap<View, android.animation.ValueAnimator> depthAnims =
             new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<View, DepthOutline> depthOutlines =
+            new java.util.WeakHashMap<>();
 
+    /** 圆角随进度变化的面板 outline（半径由 applyDepth 写入）。 */
+    private static final class DepthOutline extends android.view.ViewOutlineProvider {
+        final float[] radius = new float[1];
+        @Override public void getOutline(View v, android.graphics.Outline o) {
+            int w = v.getWidth(), h = v.getHeight();
+            if (w <= 0 || h <= 0) { o.setEmpty(); return; }
+            float r = Math.max(0f, Math.min(radius[0], Math.min(w, h) / 2f));
+            o.setRoundRect(0, 0, w, h, r);
+        }
+    }
     /**
-     * 登记位于上层二级页面下方的页面（如首页根视图），用于滑入 / 滑出 / 预测返回时的景深视差。
-     * 通常在底层 Activity 的 onResume 调用（同时把它的缩放与位移复位）；传 null 清除登记。
+     * 登记位于上层二级页面下方的页面（如首页根视图），用于滑入 / 滑出 / 预测返回时的景深
+     * （高斯模糊 + 压暗）。通常在底层 Activity 的 onResume 调用（同时复位它的效果与变换）；
+     * 传 null 清除登记。
      */
     public static void setUnderlay(final View v) {
+        java.lang.ref.WeakReference<View> prev = underlayRef;
+        View oldView = (prev == null) ? null : prev.get();
+        if (oldView != null && oldView != v) clearDepthEffect(oldView);
         if (v == null) {
             underlayRef = null;
             return;
@@ -3543,6 +3565,11 @@ public final class SoftUi {
         v.setScaleX(1f);
         v.setScaleY(1f);
         v.setTranslationX(0f);
+        clearDepthEffect(v);
+    }
+    private static void clearDepthEffect(final View v) {
+        if (v == null || android.os.Build.VERSION.SDK_INT < 31) return;
+        try { v.setRenderEffect(null); } catch (Throwable ignored) {}
     }
     private static View underlay() {
         java.lang.ref.WeakReference<View> r = underlayRef;
@@ -3552,24 +3579,57 @@ public final class SoftUi {
         return v;
     }
     /**
-     * 按滑动进度 p 设置景深：p = 0 表示上层页面完全覆盖（下层被推远），
-     * p = 1 表示上层页面已滑出右侧（下层回到原位）。上层页面向右位移并缩小，
-     * 下层页面从缩小 / 左偏状态恢复到原始大小与位置。
+     * 按滑动进度 p 设置景深：p = 0 表示上层页面完全覆盖，p = 1 表示上层页面已滑到右侧之外。
+     * 上层页面：保持原有水平滑动，叠加高斯模糊 + 半透明 + 圆角（面板），随进度逐渐实心化；
+     * 下层页面：保持满屏不动，高斯模糊 + 压暗（景深），随上层退开逐渐恢复清晰明亮。
      */
     private static void applyDepth(final View page, final float p) {
         float q = Math.max(0f, Math.min(1f, p));
         if (page != null) {
+            final android.content.Context c = page.getContext();
             page.setTranslationX(animWidth(page) * q);
             float s = 1f - DEPTH_SCALE * q;
             page.setScaleX(s);
             page.setScaleY(s);
+            page.setAlpha(1f - DEPTH_ALPHA * q);
+            DepthOutline out = depthOutlines.get(page);
+            if (out == null) {
+                out = new DepthOutline();
+                depthOutlines.put(page, out);
+                page.setOutlineProvider(out);
+            }
+            out.radius[0] = dp(c, DEPTH_CORNER_DP) * q;
+            boolean clip = out.radius[0] > 0.5f;
+            if (page.getClipToOutline() != clip) page.setClipToOutline(clip);
+            if (clip) page.invalidateOutline();
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                float blurPx = dp(c, DEPTH_BLUR_DP) * q;
+                try {
+                    page.setRenderEffect(blurPx < 1f ? null
+                            : android.graphics.RenderEffect.createBlurEffect(
+                                    blurPx, blurPx, android.graphics.Shader.TileMode.CLAMP));
+                } catch (Throwable ignored) {}
+            }
         }
         View u = underlay();
-        if (u != null) {
-            u.setTranslationX(-UNDERLAY_PARALLAX * animWidth(u) * (1f - q));
-            float s = (1f - UNDERLAY_SCALE) + UNDERLAY_SCALE * q;
-            u.setScaleX(s);
-            u.setScaleY(s);
+        if (u != null && android.os.Build.VERSION.SDK_INT >= 31) {
+            float strength = 1f - q;
+            try {
+                if (strength < 0.01f) {
+                    u.setRenderEffect(null);
+                } else {
+                    float blurPx = Math.max(1f, dp(u.getContext(), UNDERLAY_BLUR_DP) * strength);
+                    android.graphics.RenderEffect blur = android.graphics.RenderEffect.createBlurEffect(
+                            blurPx, blurPx, android.graphics.Shader.TileMode.CLAMP);
+                    android.graphics.ColorMatrix cm = new android.graphics.ColorMatrix();
+                    float dim = 1f - UNDERLAY_DIM * strength;
+                    cm.setScale(dim, dim, dim, 1f);
+                    android.graphics.RenderEffect dark =
+                            android.graphics.RenderEffect.createColorFilterEffect(
+                                    new android.graphics.ColorMatrixColorFilter(cm));
+                    u.setRenderEffect(android.graphics.RenderEffect.createChainEffect(dark, blur));
+                }
+            } catch (Throwable ignored) {}
         }
     }
     private static void cancelDepth(final View page) {

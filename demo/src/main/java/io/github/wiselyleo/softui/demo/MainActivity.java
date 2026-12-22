@@ -40,7 +40,7 @@ public class MainActivity extends SoftUi.BackActivity {
         root.addView(SoftUi.card(this,
                 SoftUi.infoBlock(this, "SoftUi",
                         "零依赖单文件 Android UI 组件库；本 Demo 演示全部公开组件"),
-                SoftUi.info(this, "版本", "v1.3.3")));
+                SoftUi.info(this, "版本", "v1.3.4")));
 
         setContentView(page);
     }
