@@ -7,6 +7,7 @@ package io.github.wiselyleo.softui.demo;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.text.InputType;
@@ -17,6 +18,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import io.github.wiselyleo.softui.FxText;
 import io.github.wiselyleo.softui.SoftUi;
 import io.github.wiselyleo.softui.BackActivity;
 import io.github.wiselyleo.softui.LoadingView;
@@ -41,6 +43,8 @@ public class SoftUiDemoActivity extends BackActivity {
     private boolean colorfulBg;
     /** 彩色背景缓存（半屏分辨率渐变位图）。 */
     private Bitmap colorfulBgCache;
+    /** 文字效果演示背板缓存（高对比彩色条纹 + 棋盘格）。 */
+    private Bitmap fxPlateCache;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -91,6 +95,43 @@ public class SoftUiDemoActivity extends BackActivity {
                         SoftUi.backButton(this, () -> SoftUi.toast(this, "点击了返回按钮")),
                         false)));
 
+        // 1.1) 文字效果：彩色 / 毛玻璃 / 彩色毛玻璃（都只作用于字形本身，无胶囊底）
+        root.addView(SoftUi.group(this, "文字效果（彩色 / 毛玻璃 / 彩色毛玻璃）"));
+        final Bitmap fxPlate = fxPlate();
+        FrameLayout fxBoard = new FrameLayout(this);
+        ImageView fxBackdrop = new ImageView(this);
+        fxBackdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        fxBackdrop.setImageBitmap(fxPlate);
+        fxBoard.addView(fxBackdrop, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        LinearLayout fxTexts = new LinearLayout(this);
+        fxTexts.setOrientation(LinearLayout.VERTICAL);
+        int fxPad = SoftUi.dp(this, 16f);
+        fxTexts.setPadding(fxPad, fxPad, fxPad, fxPad);
+        fxTexts.addView(SoftUi.colorText(this, "彩色文字 Color", 26f));
+        final FxText fxGlass = SoftUi.glassText(this, "毛玻璃文字 Glass", 26f);
+        final FxText fxColorGlass = SoftUi.colorGlassText(this, "彩色毛玻璃文字", 26f);
+        // 卡片里的高对比彩色条纹背板直接作为采样源（CENTER_CROP）= 字形内透出的就是它的高斯模糊
+        fxGlass.setBackdropSource(fxPlate, fxBackdrop);
+        fxColorGlass.setBackdropSource(fxPlate, fxBackdrop);
+        fxTexts.addView(fxGlass);
+        fxTexts.addView(fxColorGlass);
+        TextView fxTip = SoftUi.statusText(this,
+                "三种文字的字形都清晰无描边：毛玻璃 / 彩色毛玻璃文字的字形本身就是一块能透过底部画面的高斯模糊背景板 —— 直接采样本卡片的彩色条纹背板，字形内是它的高斯模糊 + 奶白提亮（保证可读）；拖下方滑块可改模糊半径（0 关闭退回渐变字形，>50dp 时采样自动降帧）");
+        fxTip.setTextColor(0xFFFFFFFF);
+        fxTip.setShadowLayer(2f, 0f, 1f, 0x99000000);
+        LinearLayout.LayoutParams fxTipLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        fxTipLp.topMargin = SoftUi.dp(this, 10f);
+        fxTexts.addView(fxTip, fxTipLp);
+        fxBoard.addView(fxTexts, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        fxBoard.setMinimumHeight(SoftUi.dp(this, 210f));
+        View fxBlur = SoftUi.slider(this, "毛玻璃文字模糊半径", 8f, 0f, 24f, "dp", v -> {
+            fxGlass.setBlurRadius(v);
+            fxColorGlass.setBlurRadius(v);
+        });
+        root.addView(SoftUi.card(this, fxBoard, fxBlur));
         // 1.1) 开关带依赖项（折叠动画）
         root.addView(SoftUi.group(this, "依赖与折叠"));
         View[] folded = SoftUi.toggleWithDependents(this, "显示依赖项", true,
@@ -140,7 +181,7 @@ public class SoftUiDemoActivity extends BackActivity {
         // 3.1) 信息展示
         root.addView(SoftUi.group(this, "信息展示"));
         root.addView(SoftUi.card(this,
-                SoftUi.info(this, "版本", "v1.3.25"),
+                SoftUi.info(this, "版本", "v1.3.26"),
                 SoftUi.infoSub(this, "带副标题的行", "标题 + 副标题 + 右侧内容",
                         SoftUi.badge(this, "新", 0xFF34C759)),
                 new Row(this, "带副标题的行（Row.subtitle）",
@@ -421,6 +462,48 @@ public class SoftUiDemoActivity extends BackActivity {
         parent.addView(button, lp);
     }
 
+    /**
+     * 文字效果演示用的「背板」：6 段高饱和竖条 + 黑白棋盘格 + 白色圆环 / 黄点，
+     * 有清晰的高对比边缘，毛玻璃文字字形内部的高斯模糊才看得出来。
+     */
+    private Bitmap fxPlate() {
+        if (fxPlateCache != null && !fxPlateCache.isRecycled()) return fxPlateCache;
+        int w = Math.max(1, getResources().getDisplayMetrics().widthPixels * 2 / 3);
+        int h = Math.max(1, Math.round(w * 0.52f));
+        try {
+            Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas cv = new Canvas(bmp);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            int[] bars = {0xFF0A84FF, 0xFF30D158, 0xFFFFD60A, 0xFFFF375F, 0xFFBF5AF2, 0xFF64D2FF};
+            float bw = w / (float) bars.length;
+            for (int i = 0; i < bars.length; i++) {
+                p.setColor(bars[i]);
+                cv.drawRect(i * bw, 0f, (i + 1) * bw + 1f, h * 0.64f, p);
+            }
+            p.setColor(0xFF101018);
+            cv.drawRect(0f, h * 0.64f, w, h, p);
+            int cell = Math.max(8, h / 10);
+            p.setColor(0xFFFFFFFF);
+            for (int y = 0; y * cell < h * 0.36f; y++) {
+                for (int x = 0; x * cell * 2 < w; x++) {
+                    float l = x * cell * 2f + (y % 2 == 0 ? 0f : cell);
+                    cv.drawRect(Math.max(0f, l), h * 0.64f + y * cell,
+                            Math.min((float) w, l + cell), h * 0.64f + (y + 1) * cell, p);
+                }
+            }
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(3f, h * 0.035f));
+            p.setColor(0xFFFFFFFF);
+            cv.drawCircle(w * 0.24f, h * 0.3f, h * 0.2f, p);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xFFFFEB3B);
+            cv.drawCircle(w * 0.74f, h * 0.28f, h * 0.13f, p);
+            fxPlateCache = bmp;
+            return bmp;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
     /**
      * 演示用的彩色渐变背景（仅本页「彩色背景」开关开启时使用，与首页壁纸无关）：
      * 高饱和多段渐变 + 三个光斑，让控件的毛玻璃模糊 / 着色效果一眼可见。

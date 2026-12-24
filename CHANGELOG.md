@@ -1,4 +1,41 @@
 # Changelog
+## v1.3.26
+启动 / 绘制性能优化，修复两种毛玻璃着色不一致，新增文字效果控件，并拆分 `SoftUi` 门面类：
+### 新增文字控件（FxText，字形即高斯模糊背景板）
+- 新增 `FxText`（`TextView` 子类）：`STYLE_COLOR` 彩色文字（横向多色渐变）、`STYLE_GLASS` 毛玻璃文字（字形清晰，字形内部是透出底部画面的高斯模糊背景 + 轻阴影）、`STYLE_COLOR_GLASS` 彩色毛玻璃文字（同上，带彩色玻璃着色）；三种样式都只作用于字形本身（无胶囊底 / 无外层背景 / 无描边），渐变 / 采样 shader 在 `onDraw` 按宽高与位置更新
+- 「字形模糊」= 字形本身就是一块能透过底部画面的高斯模糊背景板：字形轮廓清晰，字形内部填充「字形背后背景的高斯模糊采样」——取背景底图（默认本窗口壁纸，可用 `setBackdropSource` 指定本地底图）中字形所在区域，按模糊半径缩成 1/N 位图后再按字形放大绘制（纯软件、各 API 可用），再铺奶白底提亮（`MILK_ALPHA = 0.34`）+ 玻璃高光（毛玻璃 `FROST_ALPHA = 0.45`）/ 彩色玻璃着色（彩色毛玻璃 `COLOR_TINT_ALPHA = 0.55`）；阴影加重（`SHADOW_RADIUS_DP = 4`、`SHADOW_COLOR = 0x99000000`），深色 / 花底图上字形依然清晰可读
+- 字形内采样的位图 / Paint / 线性渐变按尺寸与颜色版本复用（尺寸不变不再每次 `createBitmap`），源图边界外铺不透明纯白底（不再出现半透明块），滚动重采样不产生大量垃圾
+- 默认模糊半径 `FxText.DEFAULT_BLUR_DP = 8`（dp），可用 `setBlurRadius(dp)` 调整（传 0 关闭背景采样、退回不透明渐变色字形）/ `getBlurRadius()` 读取；无壁纸底图时同样退回不透明渐变色字形（`GLASS_COLORS` 白 / 银玻璃渐变、`COLOR_GLASS_COLORS` 彩色）
+- 新增 `FxText.setBackdropSource(Bitmap, View)`：指定本地背景底图与承载视图（按 CENTER_CROP 铺满）作为字形内采样源；不传则用本窗口壁纸底图
+- 移除上一版字形本身的 `BlurMaskFilter` 模糊与 `LAYER_TYPE_SOFTWARE` 软件绘制层（笔画不再被模糊）
+- 新增工厂方法：`SoftUi.colorText(c, s[, sp[, colors...]])` / `glassText(c, s[, sp])` / `colorGlassText(c, s[, sp[, colors...]])`（默认 22sp，`FxText` 提供 `setColors(...)` / `getStyle()` / `isColorStyle()` / `isGlassStyle()` / `setBlurRadius(dp)` / `getBlurRadius()`）
+- 组件示例新增「文字效果」分组：卡片自带高对比背板（`fxPlate`：彩色竖条 + 黑白棋盘格 + 圆环），并经 `setBackdropSource` 直接作为两种毛玻璃文字的采样源；下方滑块实时调模糊半径（0 ~ 24dp），API 一览同步登记
+### 门面类拆分（SoftUi.java 3,946 → 2,165 行）
+- 按功能域把实现拆到同包包内可见的实现类，`SoftUi` 只保留同签名转发入口，对外 API 与签名完全不变：
+  - `SoftUiGlassKit`（298 行）：控件毛玻璃 —— `glass` / `glassAll` / 着色换算 / `GlassBox`
+  - `SoftUiDepth`（797 行）：景深 / 页面过渡 / 预测返回 —— `setUnderlay` / `slideIn` / `slideOut` / 快照与深度动画
+  - `SoftUiDialogs`（864 行）：对话框 / 面板体系 —— `infoDialog` / `confirm` / `showPanel` / 选项列表 / 日期时间选择 / 取色 / `PanelHandleImpl`
+- 公开常量（`TAG_DIALOG_*` 等）与公开类型（`PanelHandle` / `PanelBuilder` / `ConfirmCb` 等）仍留在 `SoftUi`，调用方无需改动
+### 修复
+- 修复「有壁纸时控件自动毛玻璃」与「全部控件毛玻璃」开关下卡片着色不一致（开关路径的卡片明显更白）：`glass()` 对 `Card` 改用 `GLASS_TINT`，与首页 `Card.enableGlass(HEADER_BLUR, GLASS_TINT)` 一致
+- 修复状态切换时窗口闪白：窗口背景改用主题底色 `canvas`（`values/colors.xml` 与 `values-night/colors.xml` 各一份）
+### 启动 / 绘制优化
+- `GlassView.doTick()` 增加签名比较（采样源 / 相对偏移 / 宽高都没变就跳过 `invalidate`）；`GlassSync.refresh()` 改为强制刷新
+- `LiveGlass`：采样区完全落在内容容器空白 padding 时跳过整页 `target.draw` 软件重绘；`tickSignature()` 复用 `contentFingerprint`
+- `GlassSync`：已注册玻璃层用 `WeakHashMap` O(1) 去重；`tick()` 跳过不可见玻璃层
+- `SoftUi.glassAll`：无壁纸时直接短路（不再遍历整棵视图树）；调试日志加 `diagEnabled()` 守卫
+- `Card.refreshPressGroup` 取消排队的重复刷新
+- 演示 App：自选壁纸改为 `inSampleSize` 半屏解码（不再主线程整屏解码）
+- 演示 App：三个 SharedPreferences 文件（`softui_demo_settings` / `softui_demo_wallpaper`）合并为 `softui_demo`，首次读取时自动迁移旧数据并删除旧文件
+### 毛玻璃采样帧率限制（模糊半径 > 50dp）
+- 新增内部策略类 `GlassRate`：模糊半径 ≤ 50dp 满帧 60fps；超过后按 `60 × 50 / radius` 随半径增大逐步降帧（60dp≈50fps、75dp≈40fps），最低 30fps（间隔 `ceil(1000 / fps)` 毫秒）
+- `GlassView.doTick(force)` 接入降帧：非强制 tick 未到采样间隔时合并为一次延迟 tick（`trailingTick`），保证最终状态仍会画出来；`force=true`（主题 / 壁纸变化 `GlassSync.refresh()` 等）不受限
+- 预测返回跟手动画例外：`SoftUiDepth` 在 `viewBackAnim` 的手势开始 / 取消回弹 / 提交收尾（`finishSlide` 滑出与回位）期间通过 `GlassRate.setPredictiveBackActive(true)` 不限帧，结束后恢复；`slideIn` / `slideOut` 与 Activity 销毁清理会释放占用，避免标志残留
+- `FxText` 接入 `GlassSync` 实时采样：滚动 / `refreshGlass` 时按字形当前位置重新采样字形内的模糊背景（与毛玻璃控件一致，不可见时跳过），重采样频率同样受 `GlassRate` 限制（>50dp 时合并补采样）；新增单测 `GlassRateTest`（4 项），全部单测共 52 项通过
+### 演示 App
+- 版本号更新为 1.3.26（versionCode 27），首页 / 组件示例版本显示与设置页「更新日志」同步
+- 组件示例新增「文字效果」分组；API 一览补 `colorText` / `glassText` / `colorGlassText` / `FxText` 及 `FxText.setBlurRadius` / `getBlurRadius`
+
 ## v1.3.25
 弹窗（面板）能力补齐，并让面板不再依赖额外 Dialog 窗口：
 ### 面板句柄与返回键

@@ -2,14 +2,15 @@
 从 [ColorOS_Blur_Enhance](https://github.com/wisely-leo/ColorOS_Blur_Enhance) 抽离出来的 Android UI 组件库（Soft 风格设置界面组件），并附带一套通用的设置页业务层。
 **零第三方依赖**（运行期只用 Android SDK；单元测试用 JUnit 4），可直接拷贝或作为子模块被其他项目引用。
 ## 特性
-- 按控件分文件：`SoftUi.java` 为库入口（工厂方法 / 主题 token / 对话框 / 页面壳），各控件是同包顶级类（`Switch.java` / `Slider.java` / `Card.java` / `GlassView.java` …），便于单独维护
+- 按控件分文件：`SoftUi.java` 为库入口（主题 token / 控件工厂 / 对话框与面板转发入口 / 页面壳），毛玻璃、景深页面过渡、对话框面板三块实现拆在同包 `SoftUiGlassKit.java` / `SoftUiDepth.java` / `SoftUiDialogs.java`（对外 API 仍是 `SoftUi` 上的同名方法）；各控件是同包顶级类（`Switch.java` / `Slider.java` / `Card.java` / `GlassView.java` …），便于单独维护
 - 可选设置页业务层（`io.github.wiselyleo.softui.settings`）：声明式 `SettingItem` + 持久化 `SettingsStore` + 渲染器 `SettingsPage`，键名/默认值/分组/依赖全由调用方声明，不绑定任何具体 App
 - 自绘开关 `Switch`、滑块 `Slider`、色相滑块 `ColorSlider`、分段选择 `SegmentedView`
 - 卡片 `Card`、设置行 `Row`、分组标题 `group`、标签栏 `TabBar`
 - 顶栏与页面壳：`scrollingScreen(c, title, onBack)` 自带返回按钮，`headerF(..., left)` 支持左侧控件，`backButton` / `BackButton` 自绘返回按钮
 - **预测返回（Predictive Back）**：`bindBack(view, onBack)` / `bindBack(view, anim, onBack)` 绑定系统返回，Android 14+ 支持跟手水平滑动（左边缘 1:1 跟随手指、提交后补完滑出动画再返回，可自定义 `BackAnim`），并提供 `slideIn` / `slideOut` 与之一致的进入/退出对称动画（上层页面满高滑动，动画时以采样底层页面的毛玻璃背景入场并逐渐实心化，圆角取屏幕圆角，靠面板阴影体现景深；底层页面用 `setUnderlay(view)` 登记作为毛玻璃采样源并在动画期间压暗）；所有页面过渡与组件动画均可打断（新动作 / 手势到来时从当前进度继续）；`SoftUi.BackActivity` 提供返回回调栈（`registerBack`，后注册优先）；`edgeToEdge(Activity)` 提供透明系统栏的 edge-to-edge 布局
 - 通用控件：`button`（主/次/文字三种样式，可带图标）、`progress` / `ProgressView`、`divider`、`emptyState`、`textarea`（多行文本域）、`LoadingView` / `loading`（旋转加载指示）、`snackbar`（底部提示条，可带动作按钮）、`badge`（角标）、`iconRow`（图标 + 标题/副标题 + 箭头行）
-- 毛玻璃：`StaticGlass` / `LiveGlass` / `GlassView` / `blur()` / `blurBehind()`（RenderEffect，API 31+ 自动启用，低版本自动降级）；**控件毛玻璃** `glass(view[, blurDp])` / `glassAll(root[, blurDp])`：复用既有 `StaticGlass` 与 `Card.enableGlass`，任意带圆角实心背景的控件（卡片 / 按钮 / 输入框 / 文本域 / 角标…）都能套上同一套毛玻璃（圆角、着色都从原背景换算；带重点色的控件按重点色换成对应颜色的彩色毛玻璃）
+- 文字效果：`FxText` / `colorText` / `glassText` / `colorGlassText`（彩色渐变文字 / 毛玻璃文字 / 彩色毛玻璃文字；三种都只作用于字形本身，清晰无描边、无胶囊底；毛玻璃文字的字形本身就是一块能透过底部画面的高斯模糊背景板（字形内填充背景底图按半径高斯模糊的采样 + 奶白底 / 玻璃高光提亮保证可读；背景默认取本窗口壁纸底图，也可用 `setBackdropSource(bitmap, view)` 指定本地底图；都拿不到时退回不透明渐变色字形），模糊半径默认 8dp，可 `setBlurRadius(dp)` 调整，滚动 / 刷新时经 `GlassSync` 实时重采样，>50dp 时按 `GlassRate` 逐步降采样帧率）
+- 毛玻璃：`StaticGlass` / `LiveGlass` / `GlassView` / `blur()` / `blurBehind()`（RenderEffect，API 31+ 自动启用，低版本自动降级）；**采样帧率**：模糊半径 >50dp 后采样帧率随半径逐步降至 30fps（最低；`GlassRate`），预测返回跟手动画期间不限帧；**控件毛玻璃** `glass(view[, blurDp])` / `glassAll(root[, blurDp])`：复用既有 `StaticGlass` 与 `Card.enableGlass`，任意带圆角实心背景的控件（卡片 / 按钮 / 输入框 / 文本域 / 角标…）都能套上同一套毛玻璃（圆角、着色都从原背景换算；带重点色的控件按重点色换成对应颜色的彩色毛玻璃）
 - 对话框与选择器：`infoDialog` / `confirm` / `showPanel`（玻璃面板）/ `colorPickerDialog` / `singleChoiceDialog` / `multiChoiceDialog` / `datePickerDialog` / `timePickerDialog` / `numberPicker`
 - 深浅色主题：`initTheme(Context)` / `applyTheme(boolean)`
 - 常用工具：`dp` / `toggle` / `toggleWithDependents` / `applyFold` / `segmentRow` / `input` / `measureContentHeight` 等
@@ -31,7 +32,10 @@ SoftUi/
 ├── consumer-rules.pro
 ├── src/main/AndroidManifest.xml
 ├── src/main/java/io/github/wiselyleo/softui/
-│   ├── SoftUi.java        # 库入口（工厂方法 / 主题 token / 对话框 / 页面壳）
+│   ├── SoftUi.java        # 库入口（主题 token / 控件工厂 / 对话框与面板转发入口 / 页面壳）
+│   ├── SoftUiGlassKit.java # 控件毛玻璃实现（glass / glassAll）
+│   ├── SoftUiDepth.java   # 景深 / 页面过渡 / 预测返回实现
+│   ├── SoftUiDialogs.java # 对话框 / 面板体系实现（infoDialog / showPanel 等）
 │   ├── Switch.java        # 自绘开关
 │   ├── Slider.java        # 滑块
 │   ├── ColorSlider.java   # 色相滑块
@@ -252,6 +256,7 @@ public class DemoActivity extends SoftUi.BackActivity {
 | `singleChoiceDialog(anchor, title, items, checked, IntCb)` / `multiChoiceDialog(anchor, title, items, checked, MultiCb)` | 单选 / 多选列表对话框 |
 | `button(c, label, icon, style, cb)` / `setIcon(tv, icon, sizeDp)` | 带左侧图标的按钮 / 给 TextView 设置图标（默认 18dp） |
 | `textarea(c, hint, value[, minLines], OnInput)` | 多行文本输入框（默认 3 行） |
+| `colorText(c, s[, sp, colors...])` / `glassText(c, s[, sp])` / `colorGlassText(c, s[, sp, colors...])` | 文字效果控件（`FxText`）：字形横向彩色渐变 / 字形清晰 + 字形内透出底部画面的高斯模糊背景（`setBlurRadius(dp)` 可调，默认 8dp；`setBackdropSource(bitmap, view)` 可指定本地底图，默认取本窗口壁纸底图；拿不到底图退回渐变色字形；字形内奶白提亮保证可读） / 字形清晰 + 字形内彩色高斯模糊背景；无描边、无胶囊底 |
 | `loading(c)` | 旋转加载指示（`LoadingView` 实例） |
 | `snackbar(anchor, msg[, actionLabel, action])` | 底部提示条（约 2.5 秒自动消失，可带动作按钮） |
 | `badge(c, text[, bgColor])` | 角标（默认红底白字） |
@@ -265,7 +270,7 @@ public class DemoActivity extends SoftUi.BackActivity {
 | `dp` / `measureContentHeight` / `statusBarH` / `navBarH` | 尺寸工具 |
 | `markPressable` / `pressFeedback` / `markRowGroup` | 按压反馈 |
 | `blur(view, radius)` / `blurBehind(...)` / `clearBackdrop()` / `GlassSyncUnhook()` | 模糊与背景玻璃 |
-| `glass(view)` / `glass(view, blurDp)` | 给控件加毛玻璃背景（复用既有 `StaticGlass` / `Card.enableGlass`）：圆角与填充色从原 `GradientDrawable` 换算；带重点色（彩色填充或强调色文字）的控件按 `GLASS_ACCENT_ALPHA`（默认 0.5，半透明）着对应颜色的彩色毛玻璃，其余按 `GLASS_FILL_ALPHA`（默认 0.62）着中性色；透明背景但带重点色文字的控件（文字按钮）也可毛玻璃化，毛玻璃化后仍保留按压反馈；返回代表该控件的视图（包了一层容器时返回容器） |
+| `glass(view)` / `glass(view, blurDp)` | 给控件加毛玻璃背景（复用既有 `StaticGlass` / `Card.enableGlass`）：圆角与填充色从原 `GradientDrawable` 换算；带重点色（彩色填充或强调色文字）的控件按 `GLASS_ACCENT_ALPHA`（默认 0.5，半透明）着对应颜色的彩色毛玻璃，其余按 `GLASS_FILL_ALPHA`（默认 0.62）着中性色（`Card` 统一用 `GLASS_TINT`，与有壁纸时卡片自动毛玻璃的着色一致）；透明背景但带重点色文字的控件（文字按钮）也可毛玻璃化，毛玻璃化后仍保留按压反馈；返回代表该控件的视图（包了一层容器时返回容器） |
 | `glassAll(root)` / `glassAll(root, blurDp)` | 递归给所有带圆角实心背景的控件（卡片 / 按钮 / 输入框 / 文本域 / 角标…）开启毛玻璃（透明背景与 `pressFeedback` 按压层自动跳过），返回处理数量；`GLASS_BLUR_DP`（默认 30dp）可调 |
 | `setToggleChecked(row, v)` / `setRowValue(row, v)` / `setSegmentSelected(row, i)` | 程序化设置行内控件值（滑块会同步更新右侧数值标签） |
 | `findSwitchView` / `findSlider` / `findSegmentedView` / `findEditText` | 在行/容器内查找对应控件 |
@@ -292,6 +297,7 @@ SoftUi.setLogSink(new SoftUi.LogSink() {
 - 如需与 ColorOS Blur Enhance 设置页对接（SharedPreferences `blur_enhance`、`/data/local/tmp/ColorOSBlurEnhance/blur.conf`、广播 `com.wiselyleo.blurenhance.SETCONF`），参考原仓库的 `SettingsStore.java`
 
 ## 版本
+- **v1.3.26** — 新增文字效果控件 `FxText`（`colorText` / `glassText` / `colorGlassText`，字形渐变、无描边无胶囊底，毛玻璃文字字形清晰 + 字形内部是能透过底部画面的高斯模糊背景（默认 8dp 可调，字形内奶白提亮保证可读，`setBackdropSource` 可指定本地底图）；毛玻璃采样帧率限制（模糊半径 >50dp 逐步降至 30fps，预测返回动画例外）；拆分 `SoftUi` 门面类（`SoftUiGlassKit` / `SoftUiDepth` / `SoftUiDialogs`，对外 API 不变，3,946 → 2,165 行）；修复「有壁纸时卡片自动毛玻璃」与「全部控件毛玻璃」着色不一致（太白）；启动 / 绘制优化（GlassView tick 签名、LiveGlass 空白区跳过软件重绘、GlassSync 去重并跳过不可见层、glassAll 无壁纸短路、壁纸半屏解码、demo 偏好合并为 `softui_demo` 并自动迁移）；窗口背景改主题底色（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.25** — 面板能力补齐：`showPanel` / `infoDialog` / `confirm` 返回 `PanelHandle`，新增面板栈，面板打开时系统返回键优先关闭面板且页面不跟手位移，面板直接挂 decorView 不再新建 Dialog 窗口；`infoDialog` 支持副标题 / 主操作按钮 / 自定义内容；`Backdrop.mapping(View)` 本窗口无壁纸锚点时不再采样全局壁纸（首页壁纸不串二级页面 / 弹窗毛玻璃）；`Row.subtitle` 行副标题（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.24** — 修复返回一级页面后控件毛玻璃丢失：壁纸锚点按窗口登记（一级 / 二级页面互不串用），返回收尾时在覆盖层仍盖住页面期间同一帧内对齐并重录玻璃层，不闪烁（详见 [CHANGELOG.md](CHANGELOG.md))
 - **v1.3.23** — 去掉 `onResume` 的 `refreshGlass()`（返回时闪一下）；修复点「全部控件毛玻璃」开关在触摸回调里同步重建导致的崩溃；一级页面 `onPause` 时（仍在前台）预抓带毛玻璃的窗口快照，进入二级页 / 预测返回不再洗掉一级页面控件毛玻璃（详见 [CHANGELOG.md](CHANGELOG.md)）

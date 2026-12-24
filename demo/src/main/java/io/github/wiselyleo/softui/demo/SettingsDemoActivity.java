@@ -49,6 +49,7 @@ public class SettingsDemoActivity extends BackActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         // 1) 持久化：使用应用私有 SharedPreferences（同名 key 自动记忆；无参构造为内存实现）
+        DemoPrefs.ensureMigrated(this);
         store = new SettingsStore(this, DemoPrefs.SETTINGS_FILE);
         // 只有首次进入才滑入；主题切换是就地重建，不重放滑入动画
         firstCreate = savedInstanceState == null;
@@ -210,7 +211,14 @@ public class SettingsDemoActivity extends BackActivity {
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "v1.3.25\n"
+    private static final String CHANGELOG = "v1.3.26\n"
+            + "· 新增文字效果控件 FxText：colorText / glassText / colorGlassText（字形清晰无描边；毛玻璃 / 彩色毛玻璃文字的字形本身就是一块能透过底部画面的高斯模糊背景板，默认 8dp，可 setBlurRadius 调整，字形内奶白提亮增强可读性、可 setBackdropSource 指定本地底图）；组件示例「文字效果」分组自带高对比背板作采样源\n"
+            + "· 毛玻璃采样限制：模糊半径 >50dp 后逐步降帧（最低 30fps），预测返回跟手动画期间不限帧\n"
+            + "· 拆分 SoftUi 门面类：毛玻璃 / 景深 / 对话框面板拆到 SoftUiGlassKit / SoftUiDepth / SoftUiDialogs（对外 API 不变）\n"
+            + "· 修复「有壁纸时卡片自动毛玻璃」与「全部控件毛玻璃」着色不一致（太白）：开关路径的 Card 统一用 GLASS_TINT\n"
+            + "· 启动 / 绘制优化：GlassView 签名比较、LiveGlass 空白区跳过软件重绘、GlassSync 去重并跳过不可见层、glassAll 无壁纸短路、壁纸半屏解码\n"
+            + "· 演示 App：三个 SharedPreferences 合并为 softui_demo 并自动迁移旧数据；窗口背景改用主题底色（状态切换不再闪白）\n"
+            + "v1.3.25\n"
             + "· 演示 App：默认无壁纸（主题底色），原内置渐变壁纸改为「更换壁纸」可选项；壁纸只在一级首页生效，二级页面不采样壁纸；组件示例补齐全部控件；新增 API 一览页（接口名 / 中文对照）\n"
             + "· 面板句柄 / 面板栈与系统返回键统一处理：面板打开时返回只关面板、页面不再跟手位移；面板挂在 decorView 上不新建 Dialog 窗口\n"
             + "· infoDialog 支持副标题、可选主操作按钮、自定义内容与组件标记；新增危险操作按钮样式 / 颜色，text() 与 roundRect() 公开\n"

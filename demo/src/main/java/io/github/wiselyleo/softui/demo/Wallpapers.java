@@ -23,7 +23,8 @@ import java.io.OutputStream;
  */
 final class Wallpapers {
     private static final String FILE_NAME = "wallpaper.jpg";
-    private static final String PREF = "softui_demo_wallpaper";
+    /** 壁纸模式与其它 demo 偏好合并在同一个 SharedPreferences 文件里（旧文件由 DemoPrefs 迁移）。 */
+    private static final String PREF = "softui_demo";
     private static final String KEY_MODE = "mode";
     /** 无壁纸（默认）：页面使用主题底色。 */
     static final int MODE_NONE = 0;
@@ -42,6 +43,7 @@ final class Wallpapers {
     }
 
     private static android.content.SharedPreferences prefs(Context c) {
+        DemoPrefs.ensureMigrated(c);
         return c.getApplicationContext().getSharedPreferences(PREF, Context.MODE_PRIVATE);
     }
 
@@ -63,7 +65,7 @@ final class Wallpapers {
         if (m != MODE_CUSTOM) return null;
         if (!loaded) {
             loaded = true;
-            cache = decodeFile(file(c));
+            cache = decodeFile(c, file(c));
         }
         if (cache != null && !cache.isRecycled()) return cache;
         return null;
@@ -195,16 +197,39 @@ final class Wallpapers {
         return -1;
     }
 
-    private static Bitmap decodeFile(File f) {
+    /** 壁纸解码目标：最长边取半屏，与内置渐变壁纸的 w/2 × h/2 尺寸统一（毛玻璃下足够清晰，内存/解码约为整屏的 1/4）。 */
+    private static int targetMaxSide(Context c) {
+        android.util.DisplayMetrics dm = c.getResources().getDisplayMetrics();
+        return Math.max(1, Math.max(dm.widthPixels, dm.heightPixels) / 2);
+    }
+
+    /** 计算降采样倍率：保证解码后最长边不超过 target（2 的幂，BitmapFactory 要求）。 */
+    private static int sampleSizeFor(int w, int h, int target) {
+        int max = Math.max(w, h);
+        int sample = 1;
+        while (max / sample > target) sample <<= 1;
+        return sample;
+    }
+
+    private static Bitmap decodeFile(Context c, File f) {
         if (f == null || !f.exists()) return null;
         try {
-            return BitmapFactory.decodeFile(f.getAbsolutePath());
+            String path = f.getAbsolutePath();
+            // 旧版本保存的壁纸可能是整屏原图：先读尺寸再降采样解码，避免启动时主线程一次分配十几 MB
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(path, bounds);
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+                o.inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, targetMaxSide(c));
+            }
+            return BitmapFactory.decodeFile(path, o);
         } catch (Throwable t) {
             return null;
         }
     }
 
-    /** 从 content Uri 解码壁纸（按屏幕尺寸降采样，避免 OOM）；失败返回 null。 */
+    /** 从 content Uri 解码壁纸（按半屏尺寸降采样，避免 OOM）；失败返回 null。 */
     static Bitmap decodeUri(Context c, Uri uri) {
         try {
             BitmapFactory.Options bounds = new BitmapFactory.Options();
@@ -217,13 +242,8 @@ final class Wallpapers {
                 try { in1.close(); } catch (Throwable ignored) {}
             }
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
-            int dmW = c.getResources().getDisplayMetrics().widthPixels;
-            int dmH = c.getResources().getDisplayMetrics().heightPixels;
-            int target = Math.max(1080, Math.max(dmW, dmH));
-            int sample = 1;
-            while (bounds.outWidth / sample > target || bounds.outHeight / sample > target) {
-                sample *= 2;
-            }
+            int target = targetMaxSide(c);
+            int sample = sampleSizeFor(bounds.outWidth, bounds.outHeight, target);
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inSampleSize = sample;
             o.inPreferredConfig = Bitmap.Config.ARGB_8888;
