@@ -1,4 +1,15 @@
 # Changelog
+## v1.3.27
+修复 `GlassSync` 滚动监听 Hook 导致的视图树泄漏，单选对话框支持副标题与禁用态，并清理一处 lint 报错：
+### 修复
+- `GlassSync.Hook` 改用 `WeakReference<ViewTreeObserver>`：`ViewTreeObserver` 经 `AttachInfo` 反向引用整棵视图树（包含 `HOOKS` `WeakHashMap` 的 key），Hook 强引用它会让 map 条目永远无法随视图一起回收（值引用键泄漏），滚动容器的监听也就跟着视图树一起常驻
+- `hook` / `unhook` / `unhookIfDetached` 三处取用点先 `tvoRef.get()` 判空，再移除 `OnScrollChangedListener`
+- `BackActivity.onBackPressed` 补 `@SuppressLint("GestureBackNavigation")` 与说明注释（API 33+ 的返回由 `OnBackInvokedDispatcher` 接管，此重写仅在旧系统上作为兜底），不改行为
+### 单选对话框
+- `singleChoiceDialog` 新增重载：支持面板副标题、逐项副标题（`Row.subtitle`）与禁用态选项；新增 `SoftUi.ChoiceOption`（`title` / `subtitle` / `enabled`，`enabled=false` 置灰（`0.38` 不透明度）且忽略点击）；原 `String[]` 签名不变，内部转发到新实现
+### 演示 App
+- 版本号更新为 1.3.27（versionCode 28），首页 / 组件示例版本显示与设置页「更新日志」同步
+- 组件示例新增「单选面板（副标题 / 禁用项）」；API 一览补 `singleChoiceDialog` 新能力与 `ChoiceOption`
 ## v1.3.26
 启动 / 绘制性能优化，修复两种毛玻璃着色不一致，新增文字效果控件，并拆分 `SoftUi` 门面类：
 ### 新增文字控件（FxText，字形即高斯模糊背景板）

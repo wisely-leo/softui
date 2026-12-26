@@ -181,7 +181,7 @@ public class SoftUiDemoActivity extends BackActivity {
         // 3.1) 信息展示
         root.addView(SoftUi.group(this, "信息展示"));
         root.addView(SoftUi.card(this,
-                SoftUi.info(this, "版本", "v1.3.26"),
+                SoftUi.info(this, "版本", "v1.3.27"),
                 SoftUi.infoSub(this, "带副标题的行", "标题 + 副标题 + 右侧内容",
                         SoftUi.badge(this, "新", 0xFF34C759)),
                 new Row(this, "带副标题的行（Row.subtitle）",
@@ -276,6 +276,14 @@ public class SoftUiDemoActivity extends BackActivity {
                 SoftUi.link(this, "单选对话框", () ->
                         SoftUi.singleChoiceDialog(page, "选择模式",
                                 new String[]{"省电", "均衡", "性能"}, 1,
+                                i -> SoftUi.toast(this, "选择了 " + i))),
+                SoftUi.link(this, "单选面板（副标题 / 禁用项）", () ->
+                        SoftUi.singleChoiceDialog(page, "选择模式", "带副标题与禁用项的单选面板",
+                                new SoftUi.ChoiceOption[]{
+                                        new SoftUi.ChoiceOption("省电", "降低刷新与模糊开销"),
+                                        new SoftUi.ChoiceOption("均衡"),
+                                        new SoftUi.ChoiceOption("性能", "当前设备不可用", false)
+                                }, 1,
                                 i -> SoftUi.toast(this, "选择了 " + i))),
                 SoftUi.link(this, "多选对话框", () ->
                         SoftUi.multiChoiceDialog(page, "选择项目",

@@ -211,7 +211,11 @@ public class SettingsDemoActivity extends BackActivity {
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "v1.3.26\n"
+    private static final String CHANGELOG = "v1.3.27\n"
+            + "· 修复 GlassSync 滚动监听 Hook 强引用 ViewTreeObserver 导致的视图树泄漏：改用 WeakReference，并在 hook / unhook / unhookIfDetached 取用点先判空\n"
+            + "· BackActivity.onBackPressed 补 @SuppressLint(\"GestureBackNavigation\") 与说明注释（API 33+ 由 OnBackInvokedDispatcher 接管，仅旧系统兜底）\n"
+            + "· singleChoiceDialog 新增重载：支持面板副标题、选项副标题与禁用态（SoftUi.ChoiceOption，禁用项置灰且不可点）\n"
+            + "v1.3.26\n"
             + "· 新增文字效果控件 FxText：colorText / glassText / colorGlassText（字形清晰无描边；毛玻璃 / 彩色毛玻璃文字的字形本身就是一块能透过底部画面的高斯模糊背景板，默认 8dp，可 setBlurRadius 调整，字形内奶白提亮增强可读性、可 setBackdropSource 指定本地底图）；组件示例「文字效果」分组自带高对比背板作采样源\n"
             + "· 毛玻璃采样限制：模糊半径 >50dp 后逐步降帧（最低 30fps），预测返回跟手动画期间不限帧\n"
             + "· 拆分 SoftUi 门面类：毛玻璃 / 景深 / 对话框面板拆到 SoftUiGlassKit / SoftUiDepth / SoftUiDialogs（对外 API 不变）\n"
