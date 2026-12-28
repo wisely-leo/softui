@@ -1,4 +1,14 @@
 # Changelog
+## v1.3.28
+新增 GitHub 风格 Markdown 渲染器与 Markdown 对话框入口，更新日志 / README 类内容可直接按 Markdown 展示：
+### 新增 Markdown 渲染（零第三方依赖）
+- 新增 `SoftUiMarkdown`：GitHub 风格 Markdown（GFM 子集）渲染器，`render(ctx, markdown)` 返回按 `SoftUi` 当前主题 token 上色的纵向视图；支持 ATX / Setext 标题、段落、围栏代码块、无序 / 有序列表（缩进嵌套 / 任务列表 / 续行）、引用、分隔线、管道表格、粗体 / 斜体 / 删除线、行内代码、链接与图片替代文字、自动链接（去尾部标点）、反斜杠转义与简单 HTML 标签（`<br>` 换行，其余忽略）；链接用强调色可点击跳转（`LinkMovementMethod`），代码块底色随深浅色主题适配
+- 新增门面 API：`SoftUi.markdownView(c, markdown)` / `SoftUi.markdownDialog(anchor, title[, subtitle], markdown, closeText[, actionText, onAction])`（含 `actionColor` 重载）；内容走官方滚动内容区（自动裁剪 / 限高 55%），内容根视图打 `TAG_DIALOG_MESSAGE` 标记
+- 新增单测 `SoftUiMarkdownTest`（10 项：ATX 标题 / Setext 标题 / 段落 / 围栏代码块与未闭围栏 / 引用 / 分隔线 / 列表嵌套与任务列表 / 列表续行 / 管道表格 / 空输入）
+### 演示 App
+- 版本号更新为 1.3.28（versionCode 29），首页 / 组件示例版本显示同步
+- 设置页「更新日志」弹窗改用 `SoftUi.markdownDialog` 展示，更新日志文本改为 Markdown 版式（`##` 版本标题 + `-` 条目）
+- API 一览补充 `markdownView` / `markdownDialog` / `SoftUiMarkdown`
 ## v1.3.27
 修复 `GlassSync` 滚动监听 Hook 导致的视图树泄漏，单选对话框支持副标题与禁用态，并清理一处 lint 报错：
 ### 修复

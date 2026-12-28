@@ -181,7 +181,7 @@ public class SoftUiDemoActivity extends BackActivity {
         // 3.1) 信息展示
         root.addView(SoftUi.group(this, "信息展示"));
         root.addView(SoftUi.card(this,
-                SoftUi.info(this, "版本", "v1.3.27"),
+                SoftUi.info(this, "版本", "v1.3.28"),
                 SoftUi.infoSub(this, "带副标题的行", "标题 + 副标题 + 右侧内容",
                         SoftUi.badge(this, "新", 0xFF34C759)),
                 new Row(this, "带副标题的行（Row.subtitle）",

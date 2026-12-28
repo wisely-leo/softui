@@ -12,6 +12,7 @@
 - 文字效果：`FxText` / `colorText` / `glassText` / `colorGlassText`（彩色渐变文字 / 毛玻璃文字 / 彩色毛玻璃文字；三种都只作用于字形本身，清晰无描边、无胶囊底；毛玻璃文字的字形本身就是一块能透过底部画面的高斯模糊背景板（字形内填充背景底图按半径高斯模糊的采样 + 奶白底 / 玻璃高光提亮保证可读；背景默认取本窗口壁纸底图，也可用 `setBackdropSource(bitmap, view)` 指定本地底图；都拿不到时退回不透明渐变色字形），模糊半径默认 8dp，可 `setBlurRadius(dp)` 调整，滚动 / 刷新时经 `GlassSync` 实时重采样，>50dp 时按 `GlassRate` 逐步降采样帧率）
 - 毛玻璃：`StaticGlass` / `LiveGlass` / `GlassView` / `blur()` / `blurBehind()`（RenderEffect，API 31+ 自动启用，低版本自动降级）；**采样帧率**：模糊半径 >50dp 后采样帧率随半径逐步降至 30fps（最低；`GlassRate`），预测返回跟手动画期间不限帧；**控件毛玻璃** `glass(view[, blurDp])` / `glassAll(root[, blurDp])`：复用既有 `StaticGlass` 与 `Card.enableGlass`，任意带圆角实心背景的控件（卡片 / 按钮 / 输入框 / 文本域 / 角标…）都能套上同一套毛玻璃（圆角、着色都从原背景换算；带重点色的控件按重点色换成对应颜色的彩色毛玻璃）
 - 对话框与选择器：`infoDialog` / `confirm` / `showPanel`（玻璃面板）/ `colorPickerDialog` / `singleChoiceDialog` / `multiChoiceDialog` / `datePickerDialog` / `timePickerDialog` / `numberPicker`
+- **GitHub 风格 Markdown**：零依赖渲染器 `SoftUiMarkdown`（ATX / Setext 标题、段落、围栏代码块、有序 / 无序 / 嵌套 / 任务列表、引用、分隔线、管道表格、粗体 / 斜体 / 删除线、行内代码、链接与图片替代文字、自动链接、简单 HTML 标签）；`markdownView(c, markdown)` 返回按当前主题 token 上色的视图，`markdownDialog(anchor, title[, subtitle], markdown, closeText[, actionText, onAction])` 一键弹出（官方滚动区自动裁剪 / 限高，链接可点击跳转）
 - 深浅色主题：`initTheme(Context)` / `applyTheme(boolean)`
 - 常用工具：`dp` / `toggle` / `toggleWithDependents` / `applyFold` / `segmentRow` / `input` / `measureContentHeight` 等
 - 可选日志注入：`SoftUi.setLogSink(...)`，不注入则调试日志静默、异常走 `android.util.Log`
@@ -253,6 +254,7 @@ public class DemoActivity extends SoftUi.BackActivity {
 | `progress(c, value)` | 横向进度条（0..1） |
 | `divider(c)` / `emptyState(c, title, subtitle)` | 分割线 / 空状态占位 |
 | `infoDialog` / `confirm` / `showPanel` / `colorPickerDialog` | 信息、确认、玻璃面板、取色对话框 |
+| `markdownView(c, markdown)` / `markdownDialog(anchor, title[, subtitle], markdown, closeText[, actionText, onAction])` | GitHub 风格 Markdown 渲染（`SoftUiMarkdown`，零依赖）：标题 / 列表 / 表格 / 代码块 / 引用 / 行内样式 / 链接；对话框走官方滚动区（自动裁剪 / 限高 55%） |
 | `singleChoiceDialog(anchor, title, items, checked, IntCb)` / `multiChoiceDialog(anchor, title, items, checked, MultiCb)` | 单选 / 多选列表对话框 |
 | `button(c, label, icon, style, cb)` / `setIcon(tv, icon, sizeDp)` | 带左侧图标的按钮 / 给 TextView 设置图标（默认 18dp） |
 | `textarea(c, hint, value[, minLines], OnInput)` | 多行文本输入框（默认 3 行） |
@@ -297,6 +299,7 @@ SoftUi.setLogSink(new SoftUi.LogSink() {
 - 如需与 ColorOS Blur Enhance 设置页对接（SharedPreferences `blur_enhance`、`/data/local/tmp/ColorOSBlurEnhance/blur.conf`、广播 `com.wiselyleo.blurenhance.SETCONF`），参考原仓库的 `SettingsStore.java`
 
 ## 版本
+- **v1.3.28** — 新增零依赖 GitHub 风格 Markdown 渲染器 `SoftUiMarkdown`（ATX / Setext 标题、段落、围栏代码块、列表嵌套 / 任务列表 / 续行、引用、分隔线、管道表格、粗体 / 斜体 / 删除线、行内代码、链接与图片替代文字、自动链接、简单 HTML 标签）；新增门面 `SoftUi.markdownView(c, markdown)` 与 `SoftUi.markdownDialog(anchor, title[, subtitle], markdown, closeText[, actionText, onAction])`（官方滚动区自动裁剪 / 限高，链接可点击跳转）；演示 App 设置页「更新日志」改用 `markdownDialog` 展示（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.27** — 修复 `GlassSync` 滚动监听 Hook 强引用 `ViewTreeObserver` 导致的视图树泄漏（`ViewTreeObserver` 经 `AttachInfo` 反向引用整棵视图树（含 `HOOKS` 的 key），Hook 强引用使 map 条目无法随视图回收；`Hook` 改用 `WeakReference<ViewTreeObserver>`，`hook` / `unhook` / `unhookIfDetached` 取用点先判空）；`singleChoiceDialog` 新增重载支持面板 / 选项副标题与禁用态（`SoftUi.ChoiceOption`，禁用项置灰且不可点）；`BackActivity.onBackPressed` 补 `@SuppressLint("GestureBackNavigation")` 与说明注释（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.26** — 新增文字效果控件 `FxText`（`colorText` / `glassText` / `colorGlassText`，字形渐变、无描边无胶囊底，毛玻璃文字字形清晰 + 字形内部是能透过底部画面的高斯模糊背景（默认 8dp 可调，字形内奶白提亮保证可读，`setBackdropSource` 可指定本地底图）；毛玻璃采样帧率限制（模糊半径 >50dp 逐步降至 30fps，预测返回动画例外）；拆分 `SoftUi` 门面类（`SoftUiGlassKit` / `SoftUiDepth` / `SoftUiDialogs`，对外 API 不变，3,946 → 2,165 行）；修复「有壁纸时卡片自动毛玻璃」与「全部控件毛玻璃」着色不一致（太白）；启动 / 绘制优化（GlassView tick 签名、LiveGlass 空白区跳过软件重绘、GlassSync 去重并跳过不可见层、glassAll 无壁纸短路、壁纸半屏解码、demo 偏好合并为 `softui_demo` 并自动迁移）；窗口背景改主题底色（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.25** — 面板能力补齐：`showPanel` / `infoDialog` / `confirm` 返回 `PanelHandle`，新增面板栈，面板打开时系统返回键优先关闭面板且页面不跟手位移，面板直接挂 decorView 不再新建 Dialog 窗口；`infoDialog` 支持副标题 / 主操作按钮 / 自定义内容；`Backdrop.mapping(View)` 本窗口无壁纸锚点时不再采样全局壁纸（首页壁纸不串二级页面 / 弹窗毛玻璃）；`Row.subtitle` 行副标题（详见 [CHANGELOG.md](CHANGELOG.md)）
