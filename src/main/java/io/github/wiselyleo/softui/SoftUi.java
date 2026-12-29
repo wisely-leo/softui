@@ -1149,7 +1149,87 @@ public final class SoftUi {
                                  final PanelBuilder builder) {
         return SoftUiDialogs.showPanel(anchor, title, titleBottomMarginDp, builder);
     }
+    /** 数字网格控件（答题卡 / 题号跳转）；点击某项回调 onPick，不自动关闭任何面板。 */
+    public static NumberGrid numberGrid(Context c, int count, int current,
+                                        boolean[] marked, IntCb onPick) {
+        return new NumberGrid(c, count, current, marked, onPick);
+    }
+    /** 数字网格控件（可指定列数与格子高度 dp）。 */
+    public static NumberGrid numberGrid(Context c, int count, int current,
+                                        boolean[] marked, int columns, float cellHeightDp,
+                                        IntCb onPick) {
+        return new NumberGrid(c, count, current, marked, columns, cellHeightDp, onPick);
+    }
+    /**
+     * 数字网格对话框（答题卡 / 题号跳转）：5 列数字格，当前项强调色、已选浅强调色、未选灰色。
+     * 点击某一项后自动关闭并回调 onPick（点击遮罩也可关闭）。
+     *
+     * @param anchor  面板锚点（通常为页面根视图）
+     * @param title   面板标题
+     * @param count   格子总数（1..count）
+     * @param current 当前项下标（0 开始；不在范围内则不高亮）
+     * @param marked  已选标记，可为 null；长度不足的位置视为未选
+     * @param onPick  选中回调（0 开始的下标），可为 null
+     */
+    public static PanelHandle numberGridDialog(final View anchor, String title, final int count,
+                                               final int current, final boolean[] marked,
+                                               final IntCb onPick) {
+        PanelHandle handle = showPanel(anchor, title, 8f, new PanelBuilder() {
+            @Override
+            public void build(ViewGroup host, final Context ctx, LinearLayout inner,
+                              android.widget.FrameLayout panel, final Runnable dismiss) {
+                int markedCount = 0;
+                if (marked != null) {
+                    for (int i = 0; i < count && i < marked.length; i++) {
+                        if (marked[i]) markedCount++;
+                    }
+                }
+                TextView summary = text(ctx,
+                        "已选 " + markedCount + " · 未选 " + Math.max(0, count - markedCount),
+                        13f, TEXT_SECONDARY);
+                summary.setGravity(Gravity.CENTER);
+                inner.addView(summary, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+                android.widget.ScrollView sv = new android.widget.ScrollView(ctx);
+                sv.setClipToPadding(false);
+                NumberGrid grid = new NumberGrid(ctx, count, current, marked,
+                        new IntCb() {
+                            @Override
+                            public void run(int index) {
+                                dismiss.run();
+                                if (onPick != null) onPick.run(index);
+                            }
+                        });
+                sv.addView(grid, new android.widget.ScrollView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
+                int svH = Math.min(dp(ctx, 380f), Math.round(screenH * 0.42f));
+                LinearLayout.LayoutParams svlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, svH);
+                svlp.topMargin = dp(ctx, 8f);
+                inner.addView(sv, svlp);
+
+                TextView legend = text(ctx, "主题色为当前 · 浅色为已选 · 灰色为未选",
+                        12f, TEXT_SECONDARY);
+                legend.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                llp.topMargin = dp(ctx, 8f);
+                inner.addView(legend, llp);
+
+                TextView close = button(ctx, sDialogCloseLabel, BUTTON_SECONDARY,
+                        () -> dismiss.run());
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                clp.topMargin = dp(ctx, 10f);
+                inner.addView(close, clp);
+            }
+        });
+        if (handle != null) handle.setDismissOnScrim(true);
+        return handle;
+    }
     public static View segmentRow(Context c, String title, final String[] labels,
                                   int selected, final IntCb cb) {
         final SegmentedView seg = new SegmentedView(c, labels, selected, cb);
@@ -1450,6 +1530,10 @@ public final class SoftUi {
     public static final int BUTTON_DESTRUCTIVE = 3;
     /** 危险操作色。 */
     public static final int DESTRUCTIVE = 0xFFFF3B30;
+    /** 成功 / 正确状态色。 */
+    public static final int SUCCESS = 0xFF34C759;
+    /** 警告 / 待处理状态色。 */
+    public static final int WARNING = 0xFFFF9500;
     /** 通用按钮（默认主按钮样式）。返回 TextView，可继续 setEnabled() / setText()。 */
     public static TextView button(Context c, String label, final OnClick cb) {
         return button(c, label, BUTTON_PRIMARY, cb);
@@ -1492,6 +1576,13 @@ public final class SoftUi {
         b.setFocusable(true);
         b.setOnClickListener(v -> { if (cb != null) cb.onClick(); });
         return b;
+    }
+    /**
+     * 可选项行（单选 / 多选 / 判断通用）：左侧标记胶囊 + 右侧选项文本。
+     * 通过 {@link OptionRow#setMode(boolean, boolean, boolean)} 切换未选 / 选中 / 揭晓正误状态。
+     */
+    public static OptionRow optionRow(Context c, String marker, String text, final OnClick cb) {
+        return new OptionRow(c, marker, text, cb);
     }
     /** 带图标的通用按钮：icon 显示在文字左侧（18dp）。 */
     public static TextView button(Context c, String label,
@@ -1560,6 +1651,24 @@ public final class SoftUi {
             box.addView(t2, lp2);
         }
         return box;
+    }
+    /** 数据统计单列：上方大号数值 + 下方小号标签；多列时由调用方配合 weight 横向排列。 */
+    public static LinearLayout statColumn(Context c, String value, String label, int valueColor) {
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView v = text(c, value == null ? "" : value, 22f, valueColor);
+        v.setTypeface(v.getTypeface(), android.graphics.Typeface.BOLD);
+        v.setGravity(Gravity.CENTER);
+        col.addView(v, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView l = text(c, label == null ? "" : label, 12f, TEXT_SECONDARY);
+        l.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        llp.topMargin = dp(c, 2f);
+        col.addView(l, llp);
+        return col;
     }
     public static Row action(Context c, String title, View right, final OnClick cb) {
         Row r = new Row(c, title, right, false);
@@ -2183,10 +2292,21 @@ public final class SoftUi {
         android.widget.ScrollView sc = scrollerOf(shell);
         if (sc != null) sc.scrollTo(0, Math.max(0, y));
     }
-    public static void setTitle(View root, String title) {
-        if (root == null || title == null) return;
+    /** 在页面壳中查找顶栏标题 TextView（带 softui:title tag）；未找到返回 null。 */
+    public static TextView findTitleView(View root) {
+        if (root == null) return null;
         View t = root.findViewWithTag("softui:title");
-        if (t instanceof TextView) ((TextView) t).setText(title);
+        return t instanceof TextView ? (TextView) t : null;
+    }
+    public static void setTitle(View root, String title) {
+        if (title == null) return;
+        TextView t = findTitleView(root);
+        if (t != null) t.setText(title);
+    }
+    /** 设置页面壳顶栏标题颜色（如倒计时进入最后阶段变红）。 */
+    public static void setTitleColor(View root, int color) {
+        TextView t = findTitleView(root);
+        if (t != null) t.setTextColor(color);
     }
     public static void refreshGlass() {
         GlassSync.refresh();

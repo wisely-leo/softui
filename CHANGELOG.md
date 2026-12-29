@@ -1,4 +1,17 @@
 # Changelog
+## v1.3.29
+补齐答题 / 考试类通用组件，并统一新增 API 的命名与实现约定：
+### 新增组件
+- 新增 `OptionRow`（可选项行，单选 / 多选 / 判断通用）：左侧标记胶囊 + 右侧选项文本，支持未选 / 选中 / 揭晓正确 / 揭晓选错四种视觉状态，`setMode(selected, revealed, correctOption)` 切换，`isSelected()` / `isRevealed()` 读取；按压 / 聚焦态用 `StateListDrawable` 反馈
+- 新增 `NumberGrid`（数字网格，答题卡 / 题号跳转通用）：默认 5 列、格子高 42dp（可构造指定），当前项强调色实心 / 已选项浅强调色描边 / 未选项灰色；点击回调 `IntCb`（不自动关闭任何面板）
+- 新增门面 API：`optionRow(c, marker, text, OnClick)` / `statColumn(c, value, label, valueColor)`（大号数值 + 小号标签的统计列）/ `numberGrid(c, count, current, marked, IntCb)` 及带 `columns`、`cellHeightDp` 的重载 / `numberGridDialog(anchor, title, count, current, marked, IntCb)`（官方 `showPanel` 玻璃面板，内置滚动区限高 `min(380dp, 屏高 × 42%)`，点击某项自动关闭并回调、遮罩可关闭）
+- 新增公开颜色 token `SUCCESS`（绿色）与 `WARNING`（橙色）；新增页面壳标题辅助 API `findTitleView(root)` 与 `setTitleColor(root, color)`（`setTitle` 内部改为复用 `findTitleView`）
+- 新组件按库约定实现：独立顶级类、`@SuppressLint("ViewConstructor")`、静态导入 `SoftUi.*` 主题 token、回调用 `OnClick` / `IntCb`、颜色全部走主题 token（`CARD_FILL` / `ACCENT` / `SUCCESS` / `DESTRUCTIVE` / `INPUT_FILL` / `TEXT_*`）
+### 演示 App
+- 版本号更新为 1.3.29（versionCode 30），首页 / 组件示例版本显示同步
+- 组件示例新增「选项行 / 统计列 / 数字网格」分组：可交互选项行（点击选择 + 揭晓正误）、三列统计、12 格数字网格；对话框分组新增「数字网格对话框（答题卡）」
+- API 一览补充 `optionRow` / `statColumn` / `numberGrid` / `numberGridDialog` / `SUCCESS` / `WARNING` / `findTitleView` / `setTitleColor` 与 `OptionRow` / `NumberGrid` 类方法
+- 同步将消防刷题 App（FireQuiz）迁移到新 API 验证：`Ui.OptionRow` / `Ui.statColumn` / 手写答题卡面板 / `findViewWithTag("softui:title")` 全部改为库组件
 ## v1.3.28
 新增 GitHub 风格 Markdown 渲染器与 Markdown 对话框入口，更新日志 / README 类内容可直接按 Markdown 展示：
 ### 新增 Markdown 渲染（零第三方依赖）

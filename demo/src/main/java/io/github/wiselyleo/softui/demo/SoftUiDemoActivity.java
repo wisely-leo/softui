@@ -22,6 +22,8 @@ import io.github.wiselyleo.softui.FxText;
 import io.github.wiselyleo.softui.SoftUi;
 import io.github.wiselyleo.softui.BackActivity;
 import io.github.wiselyleo.softui.LoadingView;
+import io.github.wiselyleo.softui.NumberGrid;
+import io.github.wiselyleo.softui.OptionRow;
 import io.github.wiselyleo.softui.ProgressView;
 import io.github.wiselyleo.softui.Row;
 import io.github.wiselyleo.softui.TabBar;
@@ -181,7 +183,7 @@ public class SoftUiDemoActivity extends BackActivity {
         // 3.1) 信息展示
         root.addView(SoftUi.group(this, "信息展示"));
         root.addView(SoftUi.card(this,
-                SoftUi.info(this, "版本", "v1.3.28"),
+                SoftUi.info(this, "版本", "v1.3.29"),
                 SoftUi.infoSub(this, "带副标题的行", "标题 + 副标题 + 右侧内容",
                         SoftUi.badge(this, "新", 0xFF34C759)),
                 new Row(this, "带副标题的行（Row.subtitle）",
@@ -191,6 +193,76 @@ public class SoftUiDemoActivity extends BackActivity {
                 SoftUi.infoBlock(this, "可点击的信息块", "点击会触发回调",
                         () -> SoftUi.toast(this, "点击了信息块")),
                 SoftUi.statusText(this, "状态文本：一行辅助说明")));
+
+        // 3.1.1) 选项行 / 统计列 / 数字网格（答题类通用组件）
+        root.addView(SoftUi.group(this, "选项行 / 统计列 / 数字网格"));
+        final String[] optLetters = {"A", "B", "C"};
+        final String[] optTexts = {"预防为主，防消结合", "安全第一，预防为主", "防消结合，综合治理"};
+        final String[] picked = {"B"};
+        final boolean[] revealed = {false};
+        final OptionRow[] optRows = new OptionRow[optLetters.length];
+        final Runnable[] syncOpts = new Runnable[1];
+        syncOpts[0] = () -> {
+            for (int i = 0; i < optRows.length; i++) {
+                boolean sel = optLetters[i].equals(picked[0]);
+                boolean correct = optLetters[i].equals("B");
+                optRows[i].setEnabled(!revealed[0]);
+                optRows[i].setMode(sel, revealed[0], correct);
+            }
+        };
+        LinearLayout optBox = new LinearLayout(this);
+        optBox.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < optLetters.length; i++) {
+            final String letter = optLetters[i];
+            OptionRow row = SoftUi.optionRow(this, letter, optTexts[i], () -> {
+                if (revealed[0]) return;
+                picked[0] = letter;
+                syncOpts[0].run();
+            });
+            optRows[i] = row;
+            LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            olp.topMargin = i == 0 ? 0 : SoftUi.dp(this, 8f);
+            optBox.addView(row, olp);
+        }
+        TextView revealBtn = SoftUi.button(this, "揭晓答案（B 正确）", SoftUi.BUTTON_SECONDARY,
+                () -> {
+                    revealed[0] = !revealed[0];
+                    syncOpts[0].run();
+                });
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = SoftUi.dp(this, 12f);
+        optBox.addView(revealBtn, rlp);
+        syncOpts[0].run();
+        root.addView(SoftUi.card(this, optBox));
+
+        LinearLayout statBox = new LinearLayout(this);
+        statBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout statsDemo = new LinearLayout(this);
+        statsDemo.setOrientation(LinearLayout.HORIZONTAL);
+        statsDemo.addView(SoftUi.statColumn(this, "128", "累计答题", SoftUi.TEXT_PRIMARY),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        statsDemo.addView(SoftUi.statColumn(this, "92%", "正确率", SoftUi.ACCENT),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        statsDemo.addView(SoftUi.statColumn(this, "6", "错题数", SoftUi.DESTRUCTIVE),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        statBox.addView(statsDemo);
+        boolean[] gridMarked = new boolean[12];
+        for (int i : new int[]{0, 1, 2, 4, 6, 9}) gridMarked[i] = true;
+        NumberGrid grid = SoftUi.numberGrid(this, 12, 3, gridMarked,
+                idx -> SoftUi.toast(this, "数字网格：点击第 " + (idx + 1) + " 项"));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        glp.topMargin = SoftUi.dp(this, 14f);
+        statBox.addView(grid, glp);
+        TextView gridTip = SoftUi.statusText(this,
+                "NumberGrid：当前项强调色实心 / 已选项浅强调色描边 / 未选项灰色，点击回调 IntCb");
+        LinearLayout.LayoutParams gtlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gtlp.topMargin = SoftUi.dp(this, 10f);
+        statBox.addView(gridTip, gtlp);
+        root.addView(SoftUi.card(this, statBox));
 
         // 3.2) 操作行
         root.addView(SoftUi.group(this, "操作行"));
@@ -290,6 +362,12 @@ public class SoftUiDemoActivity extends BackActivity {
                                 new String[]{"项目 A", "项目 B", "项目 C"},
                                 new boolean[]{true, false, true},
                                 checked -> SoftUi.toast(this, "已选 " + checked.length + " 项"))),
+                SoftUi.link(this, "数字网格对话框（答题卡）", () -> {
+                    boolean[] marked = new boolean[30];
+                    for (int i = 0; i < marked.length; i += 3) marked[i] = true;
+                    SoftUi.numberGridDialog(page, "答题卡", 30, 7, marked,
+                            i -> SoftUi.toast(this, "跳转到第 " + (i + 1) + " 题"));
+                }),
                 SoftUi.link(this, "日期选择", () ->
                         SoftUi.datePickerDialog(this, 2026, 12, 22,
                                 (y, m, d) -> SoftUi.toast(this, y + "-" + m + "-" + d))),

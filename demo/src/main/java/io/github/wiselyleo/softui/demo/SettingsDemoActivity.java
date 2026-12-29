@@ -211,7 +211,11 @@ public class SettingsDemoActivity extends BackActivity {
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "## v1.3.28\n"
+    private static final String CHANGELOG = "## v1.3.29\n"
+            + "- 新增通用答题组件：OptionRow（选项行，未选 / 选中 / 揭晓正确 / 揭晓选错四态，setMode 切换）、NumberGrid（数字网格，当前 / 已选 / 未选三态，可配列数 / 格高）、statColumn（统计列）\n"
+            + "- 新增门面 API：optionRow / numberGrid（两个重载）/ numberGridDialog（答题卡玻璃面板，点击自动关闭并回调、遮罩可关闭）/ SUCCESS / WARNING / findTitleView / setTitleColor\n"
+            + "- 演示 App 版本号更新为 1.3.29（versionCode 30）；组件示例新增「选项行 / 统计列 / 数字网格」分组与数字网格对话框；API 一览同步登记\n"
+            + "## v1.3.28\n"
             + "- **新增 GitHub 风格 Markdown 渲染器 `SoftUiMarkdown`**（零第三方依赖）：支持标题、段落、围栏代码块、有序 / 无序 / 嵌套 / 任务列表、引用、分隔线、管道表格、粗体 / 斜体 / 删除线、行内代码、链接与图片替代文字、自动链接与简单 HTML 标签\n"
             + "- **新增门面 API**：`SoftUi.markdownView(c, markdown)` / `SoftUi.markdownDialog(...)`，内容走官方滚动区（自动裁剪 / 限高 55%），链接可点击跳转\n"
             + "- 设置页「更新日志」弹窗改用 `markdownDialog` 展示（本列表即 Markdown 示例）；API 一览补充 `markdownView` / `markdownDialog` / `SoftUiMarkdown`\n"

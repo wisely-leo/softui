@@ -9,9 +9,10 @@
 - 顶栏与页面壳：`scrollingScreen(c, title, onBack)` 自带返回按钮，`headerF(..., left)` 支持左侧控件，`backButton` / `BackButton` 自绘返回按钮
 - **预测返回（Predictive Back）**：`bindBack(view, onBack)` / `bindBack(view, anim, onBack)` 绑定系统返回，Android 14+ 支持跟手水平滑动（左边缘 1:1 跟随手指、提交后补完滑出动画再返回，可自定义 `BackAnim`），并提供 `slideIn` / `slideOut` 与之一致的进入/退出对称动画（上层页面满高滑动，动画时以采样底层页面的毛玻璃背景入场并逐渐实心化，圆角取屏幕圆角，靠面板阴影体现景深；底层页面用 `setUnderlay(view)` 登记作为毛玻璃采样源并在动画期间压暗）；所有页面过渡与组件动画均可打断（新动作 / 手势到来时从当前进度继续）；`SoftUi.BackActivity` 提供返回回调栈（`registerBack`，后注册优先）；`edgeToEdge(Activity)` 提供透明系统栏的 edge-to-edge 布局
 - 通用控件：`button`（主/次/文字三种样式，可带图标）、`progress` / `ProgressView`、`divider`、`emptyState`、`textarea`（多行文本域）、`LoadingView` / `loading`（旋转加载指示）、`snackbar`（底部提示条，可带动作按钮）、`badge`（角标）、`iconRow`（图标 + 标题/副标题 + 箭头行）
+- 答题 / 选项组件：`optionRow` / `OptionRow`（标记胶囊 + 选项文本，未选 / 选中 / 揭晓正确 / 揭晓选错四态，`setMode` 切换）、`numberGrid` / `NumberGrid`（数字网格，当前 / 已选 / 未选三态，可配列数与格子高度）、`statColumn`（大号数值 + 小号标签统计列）、`numberGridDialog`（答题卡 / 题号跳转玻璃面板，点击自动关闭并回调、遮罩可关闭）
 - 文字效果：`FxText` / `colorText` / `glassText` / `colorGlassText`（彩色渐变文字 / 毛玻璃文字 / 彩色毛玻璃文字；三种都只作用于字形本身，清晰无描边、无胶囊底；毛玻璃文字的字形本身就是一块能透过底部画面的高斯模糊背景板（字形内填充背景底图按半径高斯模糊的采样 + 奶白底 / 玻璃高光提亮保证可读；背景默认取本窗口壁纸底图，也可用 `setBackdropSource(bitmap, view)` 指定本地底图；都拿不到时退回不透明渐变色字形），模糊半径默认 8dp，可 `setBlurRadius(dp)` 调整，滚动 / 刷新时经 `GlassSync` 实时重采样，>50dp 时按 `GlassRate` 逐步降采样帧率）
 - 毛玻璃：`StaticGlass` / `LiveGlass` / `GlassView` / `blur()` / `blurBehind()`（RenderEffect，API 31+ 自动启用，低版本自动降级）；**采样帧率**：模糊半径 >50dp 后采样帧率随半径逐步降至 30fps（最低；`GlassRate`），预测返回跟手动画期间不限帧；**控件毛玻璃** `glass(view[, blurDp])` / `glassAll(root[, blurDp])`：复用既有 `StaticGlass` 与 `Card.enableGlass`，任意带圆角实心背景的控件（卡片 / 按钮 / 输入框 / 文本域 / 角标…）都能套上同一套毛玻璃（圆角、着色都从原背景换算；带重点色的控件按重点色换成对应颜色的彩色毛玻璃）
-- 对话框与选择器：`infoDialog` / `confirm` / `showPanel`（玻璃面板）/ `colorPickerDialog` / `singleChoiceDialog` / `multiChoiceDialog` / `datePickerDialog` / `timePickerDialog` / `numberPicker`
+- 对话框与选择器：`infoDialog` / `confirm` / `showPanel`（玻璃面板）/ `colorPickerDialog` / `singleChoiceDialog` / `multiChoiceDialog` / `numberGridDialog` / `datePickerDialog` / `timePickerDialog` / `numberPicker`
 - **GitHub 风格 Markdown**：零依赖渲染器 `SoftUiMarkdown`（ATX / Setext 标题、段落、围栏代码块、有序 / 无序 / 嵌套 / 任务列表、引用、分隔线、管道表格、粗体 / 斜体 / 删除线、行内代码、链接与图片替代文字、自动链接、简单 HTML 标签）；`markdownView(c, markdown)` 返回按当前主题 token 上色的视图，`markdownDialog(anchor, title[, subtitle], markdown, closeText[, actionText, onAction])` 一键弹出（官方滚动区自动裁剪 / 限高，链接可点击跳转）
 - 深浅色主题：`initTheme(Context)` / `applyTheme(boolean)`
 - 常用工具：`dp` / `toggle` / `toggleWithDependents` / `applyFold` / `segmentRow` / `input` / `measureContentHeight` 等
@@ -236,6 +237,8 @@ public class DemoActivity extends SoftUi.BackActivity {
 | `SoftUi.LoadingView` | 旋转加载指示（`setSizeDp` / `setStrokeDp` / `start` / `stop`，attach 自动旋转） |
 | `SoftUi.BackdropView` | 背景（壁纸）视图 |
 | `SoftUi.GlassView` / `StaticGlass` / `LiveGlass` | 毛玻璃容器 / 静态玻璃 / 实时玻璃 |
+| `OptionRow` | 可选项行（单选 / 多选 / 判断通用，未选 / 选中 / 揭晓正确 / 揭晓选错四态 + 按压反馈） |
+| `NumberGrid` | 数字网格（答题卡 / 题号跳转，当前 / 已选 / 未选三态，可配列数 / 格高） |
 
 ### 静态工厂 / 工具
 
@@ -251,6 +254,10 @@ public class DemoActivity extends SoftUi.BackActivity {
 | `headerF(c, title, sample[, padTop][, left])` | 毛玻璃顶栏，`left` 可放返回按钮等左侧控件（标题自动避让） |
 | `backButton(c, cb)` / `backButton(c, desc, cb)` | 顶栏返回按钮（`OnClick` 回调，可自定义无障碍文案） |
 | `button(c, label, cb)` / `button(c, label, style, cb)` | 通用按钮，style 取 `BUTTON_PRIMARY` / `BUTTON_SECONDARY` / `BUTTON_PLAIN` |
+| `optionRow(c, marker, text, OnClick)` | 可选项行（四态：未选 / 选中 / 揭晓正确 / 揭晓选错，`setMode(selected, revealed, correctOption)` 切换） |
+| `statColumn(c, value, label, valueColor)` | 数据统计单列（大号数值 + 小号标签，多列时配合 weight 横排） |
+| `numberGrid(c, count, current, marked, IntCb)` / `numberGrid(..., columns, cellHeightDp, IntCb)` | 数字网格控件（当前 / 已选 / 未选三态，默认 5 列 / 42dp 格高） |
+| `numberGridDialog(anchor, title, count, current, marked, IntCb)` | 数字网格玻璃面板（答题卡 / 题号跳转，内置滚动区限高，点击自动关闭并回调、遮罩可关闭） |
 | `progress(c, value)` | 横向进度条（0..1） |
 | `divider(c)` / `emptyState(c, title, subtitle)` | 分割线 / 空状态占位 |
 | `infoDialog` / `confirm` / `showPanel` / `colorPickerDialog` | 信息、确认、玻璃面板、取色对话框 |
@@ -276,6 +283,7 @@ public class DemoActivity extends SoftUi.BackActivity {
 | `glassAll(root)` / `glassAll(root, blurDp)` | 递归给所有带圆角实心背景的控件（卡片 / 按钮 / 输入框 / 文本域 / 角标…）开启毛玻璃（透明背景与 `pressFeedback` 按压层自动跳过），返回处理数量；`GLASS_BLUR_DP`（默认 30dp）可调 |
 | `setToggleChecked(row, v)` / `setRowValue(row, v)` / `setSegmentSelected(row, i)` | 程序化设置行内控件值（滑块会同步更新右侧数值标签） |
 | `findSwitchView` / `findSlider` / `findSegmentedView` / `findEditText` | 在行/容器内查找对应控件 |
+| `findTitleView(root)` / `setTitleColor(root, color)` | 查找页面壳顶栏标题 TextView / 设置标题颜色（如倒计时进入最后阶段变红） |
 | `setLogSink(LogSink)` | 注入日志实现（可选） |
 | `setDialogLabels(ok, cancel, close)` | 配置内置对话框默认按钮文案（本地化，可选） |
 
@@ -299,6 +307,7 @@ SoftUi.setLogSink(new SoftUi.LogSink() {
 - 如需与 ColorOS Blur Enhance 设置页对接（SharedPreferences `blur_enhance`、`/data/local/tmp/ColorOSBlurEnhance/blur.conf`、广播 `com.wiselyleo.blurenhance.SETCONF`），参考原仓库的 `SettingsStore.java`
 
 ## 版本
+- **v1.3.29** — 新增通用答题组件 `optionRow` / `OptionRow`（未选 / 选中 / 揭晓正确 / 揭晓选错四态，`setMode(selected, revealed, correctOption)` 切换）、`numberGrid` / `NumberGrid`（当前 / 已选 / 未选三态，可配列数 / 格子高度，点击回调 `IntCb`）、`statColumn`（大号数值 + 小号标签统计列）与 `numberGridDialog`（答题卡玻璃面板，点击自动关闭并回调、遮罩可关闭）；新增 `SUCCESS` / `WARNING` 颜色 token 与 `findTitleView` / `setTitleColor` 标题辅助 API；演示 App 组件示例与 API 一览同步登记（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.28** — 新增零依赖 GitHub 风格 Markdown 渲染器 `SoftUiMarkdown`（ATX / Setext 标题、段落、围栏代码块、列表嵌套 / 任务列表 / 续行、引用、分隔线、管道表格、粗体 / 斜体 / 删除线、行内代码、链接与图片替代文字、自动链接、简单 HTML 标签）；新增门面 `SoftUi.markdownView(c, markdown)` 与 `SoftUi.markdownDialog(anchor, title[, subtitle], markdown, closeText[, actionText, onAction])`（官方滚动区自动裁剪 / 限高，链接可点击跳转）；演示 App 设置页「更新日志」改用 `markdownDialog` 展示（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.27** — 修复 `GlassSync` 滚动监听 Hook 强引用 `ViewTreeObserver` 导致的视图树泄漏（`ViewTreeObserver` 经 `AttachInfo` 反向引用整棵视图树（含 `HOOKS` 的 key），Hook 强引用使 map 条目无法随视图回收；`Hook` 改用 `WeakReference<ViewTreeObserver>`，`hook` / `unhook` / `unhookIfDetached` 取用点先判空）；`singleChoiceDialog` 新增重载支持面板 / 选项副标题与禁用态（`SoftUi.ChoiceOption`，禁用项置灰且不可点）；`BackActivity.onBackPressed` 补 `@SuppressLint("GestureBackNavigation")` 与说明注释（详见 [CHANGELOG.md](CHANGELOG.md)）
 - **v1.3.26** — 新增文字效果控件 `FxText`（`colorText` / `glassText` / `colorGlassText`，字形渐变、无描边无胶囊底，毛玻璃文字字形清晰 + 字形内部是能透过底部画面的高斯模糊背景（默认 8dp 可调，字形内奶白提亮保证可读，`setBackdropSource` 可指定本地底图）；毛玻璃采样帧率限制（模糊半径 >50dp 逐步降至 30fps，预测返回动画例外）；拆分 `SoftUi` 门面类（`SoftUiGlassKit` / `SoftUiDepth` / `SoftUiDialogs`，对外 API 不变，3,946 → 2,165 行）；修复「有壁纸时卡片自动毛玻璃」与「全部控件毛玻璃」着色不一致（太白）；启动 / 绘制优化（GlassView tick 签名、LiveGlass 空白区跳过软件重绘、GlassSync 去重并跳过不可见层、glassAll 无壁纸短路、壁纸半屏解码、demo 偏好合并为 `softui_demo` 并自动迁移）；窗口背景改主题底色（详见 [CHANGELOG.md](CHANGELOG.md)）
