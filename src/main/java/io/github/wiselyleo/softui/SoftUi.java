@@ -1193,6 +1193,10 @@ public final class SoftUi {
 
                 android.widget.ScrollView sv = new android.widget.ScrollView(ctx);
                 sv.setClipToPadding(false);
+                sv.setVerticalFadingEdgeEnabled(true);
+                sv.setFadingEdgeLength(dp(ctx, 20f));
+                sv.setVerticalScrollBarEnabled(false);
+                sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
                 NumberGrid grid = new NumberGrid(ctx, count, current, marked,
                         new IntCb() {
                             @Override
@@ -1203,13 +1207,21 @@ public final class SoftUi {
                         });
                 sv.addView(grid, new android.widget.ScrollView.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                // 面板 inner 为了按压反馈设置了 clipChildren=false，会让 ScrollView 的内容不再被裁剪
+                //（超出视口的部分会画到标题 / 图例 / 按钮上，同 addDialogContent 的注释）。
+                // 用一个默认裁剪的 FrameLayout 把 ScrollView 包住，把滚动视口重新裁掉。
+                final android.widget.FrameLayout svClip = new android.widget.FrameLayout(ctx);
+                svClip.setClipChildren(true);
+                svClip.setClipToPadding(true);
+                svClip.addView(sv, new android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
                 int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
                 int svH = Math.min(dp(ctx, 380f), Math.round(screenH * 0.42f));
                 LinearLayout.LayoutParams svlp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, svH);
                 svlp.topMargin = dp(ctx, 8f);
-                inner.addView(sv, svlp);
+                inner.addView(svClip, svlp);
 
                 TextView legend = text(ctx, "主题色为当前 · 浅色为已选 · 灰色为未选",
                         12f, TEXT_SECONDARY);

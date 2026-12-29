@@ -1,4 +1,11 @@
 # Changelog
+## v1.3.31
+修复数字网格对话框（答题卡）滚动区内容溢出、盖到标题 / 图例 / 关闭按钮上的问题：
+### 修复
+- 根因：`showPanel` 为按压反馈把内容容器 `inner` 设为 `clipChildren=false`，子 View 的视口裁剪由父容器标志决定 → `numberGridDialog` 直接把 `ScrollView` 加入 `inner`，滚动内容（`NumberGrid` 的 34 行数字格）不再被裁剪，超出 `min(380dp, 屏高 × 42%)` 视口后继续画到「答题卡」标题、已选统计、图例和关闭按钮上（标题先画被网格盖住，图例 / 关闭后画所以仍浮在网格上）
+- 修复：`numberGridDialog` 的 `ScrollView` 外包一层默认裁剪（`clipChildren=true` / `clipToPadding=true`）的 `FrameLayout` 重新裁掉滚动视口（`addDialogContent` 同款做法），并为滚动区启用 `verticalFadingEdge`（20dp）与关闭滚动条 / 过卷效果，底部与「中文词库」类对话框一致
+### 演示 App
+- 版本号更新为 1.3.31（versionCode 32），首页 / 组件示例版本显示与设置页「更新日志」同步
 ## v1.3.30
 修复多级页面（二级→三级…）过渡动画与一级→二级不一致的问题：
 ### 修复
