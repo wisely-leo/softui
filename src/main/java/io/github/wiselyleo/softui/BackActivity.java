@@ -153,9 +153,14 @@ public class BackActivity extends android.app.Activity {
             super.onBackPressed();
         }
     }
+    @Override protected void onResume() {
+        super.onResume();
+        // 登记前台 Activity 顺序栈：支持一级→二级→三级…多级页面过渡时定位紧邻的下一层页面
+        try { SoftUi.onActivityResumed(this); } catch (Throwable ignored) {}
+    }
     @Override protected void onPause() {
         super.onPause();
-        // 一级页面在这里（窗口仍在前台）预抓带毛玻璃的快照，供二级页过渡的模糊覆盖层使用
+        // 当前页面在这里（窗口仍在前台）预抓带毛玻璃的快照，供上层页面过渡的模糊覆盖层使用
         try { SoftUi.onActivityPaused(this); } catch (Throwable ignored) {}
     }
     @Override protected void onDestroy() {

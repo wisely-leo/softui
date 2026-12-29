@@ -211,7 +211,10 @@ public class SettingsDemoActivity extends BackActivity {
                         + "https://github.com/" + REPO, "好");
     }
 
-    private static final String CHANGELOG = "## v1.3.29\n"
+    private static final String CHANGELOG = "## v1.3.30\n"
+            + "- 修复多级页面过渡动画不一致（二级→三级与一级→二级不同）：景深采样此前只有一个全局 underlay，三级页面进入时仍采样一级页面、且没有为二级页面预抓窗口快照；现在按 BackActivity 前台顺序栈自动定位紧邻的下一层页面（onResume 登记顺序栈、页面根视图按 Activity 登记，slideIn / slideOut / setUnderlay 自动登记），onActivityPaused 也改为预抓当前 Activity 的页面；找不到时仍回退旧 setUnderlay 全局登记，保持兼容\n"
+            + "- 演示 App 版本号更新为 1.3.30（versionCode 31）\n"
+            + "## v1.3.29\n"
             + "- 新增通用答题组件：OptionRow（选项行，未选 / 选中 / 揭晓正确 / 揭晓选错四态，setMode 切换）、NumberGrid（数字网格，当前 / 已选 / 未选三态，可配列数 / 格高）、statColumn（统计列）\n"
             + "- 新增门面 API：optionRow / numberGrid（两个重载）/ numberGridDialog（答题卡玻璃面板，点击自动关闭并回调、遮罩可关闭）/ SUCCESS / WARNING / findTitleView / setTitleColor\n"
             + "- 演示 App 版本号更新为 1.3.29（versionCode 30）；组件示例新增「选项行 / 统计列 / 数字网格」分组与数字网格对话框；API 一览同步登记\n"

@@ -1,4 +1,13 @@
 # Changelog
+## v1.3.30
+修复多级页面（二级→三级…）过渡动画与一级→二级不一致的问题：
+### 修复
+- 根因：景深过渡只维护一个全局 `underlay`（底层页面）登记。二级页面不会登记自己，三级页面进入时采样到的仍是**一级页面**（甚至给一级页面叠模糊覆盖层），且 `onActivityPaused` 的窗口预抓只对全局 underlay 所属 Activity 生效，二级页面不会被预抓快照 → 三级页面动画缺少下层毛玻璃 / 压暗，和一级→二级不一致
+- 新增前台 Activity 顺序栈（`BackActivity.onResume` 调用 `SoftUi.onActivityResumed` 登记，`onDestroy` 移除），并按 Activity 记录其页面根视图（`slideIn` / `slideOut` / `setUnderlay` 自动登记）；`slideIn` / `slideOut` / 预测返回的景深采样统一改走 `underlayFor(page)`：取紧邻的**下一层 Activity** 的页面，三级页面进入（采样二级页面毛玻璃 + 压暗二级页面）、三级退出、预测返回都与一级→二级一致；Activity 尚未入栈（`onCreate` 中首次 `applyDepth`）时取栈顶页面
+- `onActivityPaused` 改为优先用当前 Activity 自己的页面预抓窗口快照（支持任意层级的毛玻璃快照复用）
+- 兼容旧用法：`setUnderlay(view)` 全局登记保留，非 `BackActivity` 或尚未登记的页面找不到下一层时回退到全局 underlay
+### 演示 App
+- 版本号更新为 1.3.30（versionCode 31），首页 / 组件示例版本显示与设置页「更新日志」同步
 ## v1.3.29
 补齐答题 / 考试类通用组件，并统一新增 API 的命名与实现约定：
 ### 新增组件

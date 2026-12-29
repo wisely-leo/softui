@@ -60,6 +60,12 @@ final class SoftUiDepth {
         GlassRate.setPredictiveBackActive(!backHolds.isEmpty());
     }
     static java.lang.ref.WeakReference<View> underlayRef;
+    /** 每个 Activity 当前使用的页面根视图（多级页面栈：一级→二级→三级…逐级定位紧邻的下一层）。 */
+    static final java.util.WeakHashMap<android.app.Activity, java.lang.ref.WeakReference<View>> activityPages =
+            new java.util.WeakHashMap<>();
+    /** BackActivity 前台顺序栈（末尾为最上层），用于给 slideIn/slideOut 找到紧邻的下层页面。 */
+    private static final java.util.ArrayList<java.lang.ref.WeakReference<android.app.Activity>> activityStack =
+            new java.util.ArrayList<>();
     /** 动画令牌：被手势 / 新动画打断后，挂起的 post 不再启动旧动画。 */
     static final java.util.WeakHashMap<View, Object> depthTokens =
             new java.util.WeakHashMap<>();
@@ -407,6 +413,7 @@ final class SoftUiDepth {
      * 通常在底层 Activity 的 onResume 调用（同时复位它的变换）；传 null 清除登记。
      */
     public static void setUnderlay(final View v) {
+        if (v != null) registerPage(v);
         java.lang.ref.WeakReference<View> prev = underlayRef;
         View oldView = (prev == null) ? null : prev.get();
         if (oldView != null && oldView != v) resetUnderlay(oldView);
@@ -470,6 +477,15 @@ final class SoftUiDepth {
     static void onActivityDestroyed(final android.app.Activity a) {
         try { GlassSync.unhookIfDetached(); } catch (Throwable ignored) {}
         try {
+            synchronized (activityStack) {
+                for (int i = activityStack.size() - 1; i >= 0; i--) {
+                    android.app.Activity x = activityStack.get(i).get();
+                    if (x == null || x == a) activityStack.remove(i);
+                }
+            }
+            activityPages.remove(a);
+        } catch (Throwable ignored) {}
+        try {
             java.util.ArrayList<View> dead = new java.util.ArrayList<>();
             for (View v : depthAnims.keySet()) {
                 if (v != null && SoftUi.findActivity(v.getContext()) == a) dead.add(v);
@@ -500,8 +516,11 @@ final class SoftUiDepth {
     static void onActivityPaused(final android.app.Activity a) {
         try {
             if (a == null || android.os.Build.VERSION.SDK_INT < 31) return;
-            final View u = underlay();
-            if (u == null) return;
+             // 当前 Activity 的页面（多级页面栈里它即将成为下一层的采样源），兼容全局 underlay 登记
+            View cur = pageOf(a);
+            if (cur == null || !cur.isAttachedToWindow()) cur = underlay();
+            if (cur == null) return;
+            final View u = cur;
             if (SoftUi.findActivity(u.getContext()) != a) return;
             android.view.Window win = a.getWindow();
             if (win == null) return;
@@ -576,6 +595,78 @@ final class SoftUiDepth {
         if (!v.isAttachedToWindow() || v.getWindowToken() == null) return null;
         return v;
     }
+    /** 登记页面根视图属于哪个 Activity（slideIn / slideOut / setUnderlay 时自动调用）。 */
+    static void registerPage(final View page) {
+        if (page == null) return;
+        try {
+            android.app.Activity a = SoftUi.findActivity(page.getContext());
+            if (a != null) {
+                activityPages.put(a, new java.lang.ref.WeakReference<>(page));
+            }
+        } catch (Throwable ignored) {}
+    }
+    /** Activity onResume：维护前台顺序栈（末尾为最上层；重复 resume 时移到末尾）。 */
+    static void onActivityResumed(final android.app.Activity a) {
+        if (a == null) return;
+        synchronized (activityStack) {
+            for (int i = activityStack.size() - 1; i >= 0; i--) {
+                android.app.Activity x = activityStack.get(i).get();
+                if (x == null || x == a) activityStack.remove(i);
+            }
+            activityStack.add(new java.lang.ref.WeakReference<>(a));
+        }
+    }
+    /** 某个 Activity 登记的页面根视图（可能为 null）。 */
+    static View pageOf(final android.app.Activity a) {
+        if (a == null) return null;
+        java.lang.ref.WeakReference<View> r = activityPages.get(a);
+        return r == null ? null : r.get();
+    }
+    private static View attachedPageOf(final android.app.Activity a) {
+        View p = pageOf(a);
+        if (p == null || !p.isAttachedToWindow() || p.getWindowToken() == null) return null;
+        return p;
+    }
+    /**
+     * 找位于该 Activity 正下方的页面：按前台顺序栈取紧邻的下一个 Activity 的页面。
+     * 若当前 Activity 还没入栈（onCreate 里的首次 applyDepth），取栈顶（即将被覆盖的页面）。
+     * 找不到（非 BackActivity 页面或尚未登记）返回 null，由调用方退回全局 underlay()。
+     */
+    static View pageBelow(final android.app.Activity mine) {
+        if (mine == null) return null;
+        android.app.Activity top = null;
+        synchronized (activityStack) {
+            for (int i = activityStack.size() - 1; i >= 0; i--) {
+                android.app.Activity a = activityStack.get(i).get();
+                if (a == null) {
+                    activityStack.remove(i);
+                    continue;
+                }
+                if (a == mine) {
+                    for (int j = i - 1; j >= 0; j--) {
+                        android.app.Activity b = activityStack.get(j).get();
+                        if (b == null || b == mine) continue;
+                        View p = attachedPageOf(b);
+                        if (p != null) return p;
+                    }
+                    return null;
+                }
+                if (top == null) top = a;
+            }
+        }
+        return top == null ? null : attachedPageOf(top);
+    }
+    /** 给定上层页面，取它下方（被覆盖）的页面；多级页面栈优先，找不到时退回全局登记。 */
+    static View underlayFor(final View page) {
+        if (page != null) {
+            try {
+                android.app.Activity mine = SoftUi.findActivity(page.getContext());
+                View below = pageBelow(mine);
+                if (below != null && below != page) return below;
+            } catch (Throwable ignored) {}
+        }
+        return underlay();
+    }
     /**
      * 按滑动进度 p 设置景深：p = 0 表示上层页面完全覆盖，p = 1 表示上层页面已滑到右侧之外。
      * 上层页面：满高水平滑动（不缩放），动画期间在内容下方叠一层采样下层页面的毛玻璃背景，
@@ -605,7 +696,7 @@ final class SoftUiDepth {
         if (q > 0.001f) {
             if (glass == null && android.os.Build.VERSION.SDK_INT >= 31
                     && page instanceof ViewGroup) {
-                View u = underlay();
+                View u = underlayFor(page);
                 if (u != null) {
                     try {
                         glass = new DepthGlassView(c, u);
@@ -635,10 +726,10 @@ final class SoftUiDepth {
             if (gp instanceof ViewGroup) ((ViewGroup) gp).removeView(glass);
             glass.dispose();
         }
-        // 下层（一级）页面：模糊随「上层覆盖度」（1 - q）渐强 / 渐弱 —— 二级界面入场覆盖时渐强、
+        // 下层页面：模糊随「上层覆盖度」（1 - q）渐强 / 渐弱 —— 上层界面入场覆盖时渐强、
         // 退场 / 预测返回滑出时渐弱；压暗也并入同一层。用一次性快照 + 固定模糊半径的覆盖层、
         // 只改 alpha：逐帧改 RenderEffect 模糊半径会让模糊核量化跳变（像素颤抖）
-        View u = underlay();
+        View u = underlayFor(page);
         if (u != null && u != page && android.os.Build.VERSION.SDK_INT >= 31) {
             float cover = 1f - q;
             try {
@@ -714,6 +805,7 @@ final class SoftUiDepth {
      */
     public static void slideIn(final View page) {
         if (page == null) return;
+        registerPage(page);
         cancelDepth(page);
         releaseBack(page);
         page.setAlpha(1f);
@@ -739,6 +831,7 @@ final class SoftUiDepth {
             if (end != null) end.run();
             return;
         }
+        registerPage(page);
         releaseBack(page);
         final int w = animWidth(page);
         float cur = Math.max(0f, Math.min(1f, page.getTranslationX() / w));

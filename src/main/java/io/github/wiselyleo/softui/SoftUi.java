@@ -2049,7 +2049,9 @@ public final class SoftUi {
     public static void slideOut(final View page, final Runnable end) { SoftUiDepth.slideOut(page, end); }
     /** Activity 销毁时清理景深动画与下层模糊覆盖层（由 BackActivity 调用）。 */
     static void onActivityDestroyed(final android.app.Activity a) { SoftUiDepth.onActivityDestroyed(a); }
-    /** 一级页面 onPause 时预抓窗口快照（由 BackActivity 调用）。 */
+    /** Activity onResume 时登记前台页面栈（由 BackActivity 调用，支持多级页面过渡）。 */
+    static void onActivityResumed(final android.app.Activity a) { SoftUiDepth.onActivityResumed(a); }
+    /** 页面 onPause 时预抓窗口快照（由 BackActivity 调用）。 */
     static void onActivityPaused(final android.app.Activity a) { SoftUiDepth.onActivityPaused(a); }
     /** 默认预测返回过渡（由 bindBack 使用）。 */
     private static BackAnim viewBackAnim(final View v) { return SoftUiDepth.viewBackAnim(v); }
